@@ -15,10 +15,15 @@ interface Student {
   phone?: string;
   block?: string;
   dormNumber?: string;
+  batch?: string;
+  section?: string;
   school: School;
   department: Department;
   enrolledCourses: Course[];
 }
+
+const BATCH_OPTIONS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"];
+const SECTION_OPTIONS = ["A", "B", "C", "D", "E", "F"];
 
 const PAGE_SIZE = 8;
 
@@ -33,13 +38,15 @@ export default function StudentsPage() {
   const [selectedDept, setSelectedDept] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [batchFilter, setBatchFilter] = useState("");
+  const [sectionFilter, setSectionFilter] = useState("");
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Student | null>(null);
   const [form, setForm] = useState({
     name: "", studentId: "", email: "", phone: "",
-    block: "", dormNumber: "",
+    block: "", dormNumber: "", batch: "", section: "",
     school: "", department: "", enrolledCourses: [] as string[],
   });
   const [saving, setSaving] = useState(false);
@@ -68,7 +75,7 @@ export default function StudentsPage() {
   useEffect(() => { load(); }, []);
 
   // Reset page when search or dept changes
-  useEffect(() => { setPage(1); }, [search, selectedDept]);
+  useEffect(() => { setPage(1); }, [search, selectedDept, batchFilter, sectionFilter]);
 
   function getCourseIdsForDept(deptId: string): string[] {
     return courses
@@ -84,6 +91,7 @@ export default function StudentsPage() {
     const deptId = selectedDept ?? "";
     setForm({
       name: "", studentId: "", email: "", phone: "", block: "", dormNumber: "",
+      batch: "", section: "",
       school: deptId ? (departments.find((d) => d._id === deptId)?.school?._id ?? "") : "",
       department: deptId,
       enrolledCourses: deptId ? getCourseIdsForDept(deptId) : [],
@@ -97,6 +105,7 @@ export default function StudentsPage() {
     setForm({
       name: s.name, studentId: s.studentId, email: s.email,
       phone: s.phone ?? "", block: s.block ?? "", dormNumber: s.dormNumber ?? "",
+      batch: s.batch ?? "", section: s.section ?? "",
       school: s.school?._id ?? "", department: s.department?._id ?? "",
       enrolledCourses: s.enrolledCourses.map((c) => c._id),
     });
@@ -148,10 +157,12 @@ export default function StudentsPage() {
     : students;
 
   const searchFiltered = deptStudents.filter((s) =>
-    !search ||
-    s.name.toLowerCase().includes(search.toLowerCase()) ||
-    s.studentId.toLowerCase().includes(search.toLowerCase()) ||
-    s.email.toLowerCase().includes(search.toLowerCase())
+    (!search ||
+      s.name.toLowerCase().includes(search.toLowerCase()) ||
+      s.studentId.toLowerCase().includes(search.toLowerCase()) ||
+      s.email.toLowerCase().includes(search.toLowerCase())) &&
+    (!batchFilter || s.batch === batchFilter) &&
+    (!sectionFilter || s.section === sectionFilter)
   );
 
   const totalPages = Math.max(1, Math.ceil(searchFiltered.length / PAGE_SIZE));
@@ -252,13 +263,29 @@ export default function StudentsPage() {
       ) : (
         /* ── Student List View (drill-down) ── */
         <>
-          <div className="mb-4 flex items-center gap-3">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name, ID, or email…"
               className="w-full max-w-sm border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
+            <select
+              value={batchFilter}
+              onChange={(e) => setBatchFilter(e.target.value)}
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="">All Years</option>
+              {BATCH_OPTIONS.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+            <select
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="">All Sections</option>
+              {SECTION_OPTIONS.map((sec) => <option key={sec} value={sec}>Section {sec}</option>)}
+            </select>
           </div>
 
           {paginated.length === 0 ? (
@@ -276,6 +303,8 @@ export default function StudentsPage() {
                       <th className="text-left px-6 py-3 font-medium text-gray-600">Name</th>
                       <th className="text-left px-6 py-3 font-medium text-gray-600">Email</th>
                       <th className="text-left px-6 py-3 font-medium text-gray-600">Phone</th>
+                      <th className="text-left px-6 py-3 font-medium text-gray-600">Year</th>
+                      <th className="text-left px-6 py-3 font-medium text-gray-600">Section</th>
                       <th className="text-left px-6 py-3 font-medium text-gray-600">Block</th>
                       <th className="text-left px-6 py-3 font-medium text-gray-600">Dorm No.</th>
                       <th className="text-right px-6 py-3 font-medium text-gray-600">Actions</th>
@@ -288,6 +317,16 @@ export default function StudentsPage() {
                         <td className="px-6 py-3 font-medium text-gray-900">{s.name}</td>
                         <td className="px-6 py-3 text-gray-500">{s.email}</td>
                         <td className="px-6 py-3 text-gray-500">{s.phone ?? "—"}</td>
+                        <td className="px-6 py-3">
+                          {s.batch
+                            ? <span className="bg-blue-50 text-blue-600 text-xs px-2 py-0.5 rounded font-medium">{s.batch}</span>
+                            : <span className="text-gray-400">—</span>}
+                        </td>
+                        <td className="px-6 py-3">
+                          {s.section
+                            ? <span className="bg-purple-50 text-purple-600 text-xs px-2 py-0.5 rounded font-medium">§ {s.section}</span>
+                            : <span className="text-gray-400">—</span>}
+                        </td>
                         <td className="px-6 py-3 text-gray-500">{s.block ?? "—"}</td>
                         <td className="px-6 py-3 text-gray-500">{s.dormNumber ?? "—"}</td>
                         <td className="px-6 py-3 text-right space-x-2">
@@ -326,6 +365,8 @@ export default function StudentsPage() {
                         <p className="text-xs text-gray-500 truncate">{s.email}</p>
                         <div className="flex gap-3 mt-1 text-xs text-gray-400">
                           {s.phone && <span>📞 {s.phone}</span>}
+                          {s.batch && <span className="bg-blue-50 text-blue-600 px-1.5 rounded font-medium">{s.batch}</span>}
+                          {s.section && <span className="bg-purple-50 text-purple-600 px-1.5 rounded font-medium">§{s.section}</span>}
                           {s.block && <span>Block {s.block}</span>}
                           {s.dormNumber && <span>Dorm {s.dormNumber}</span>}
                         </div>
@@ -401,6 +442,26 @@ export default function StudentsPage() {
                 onChange={(e) => setForm({ ...form, dormNumber: e.target.value })}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 placeholder="e.g. 214" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Year (Batch)</label>
+              <select value={form.batch}
+                onChange={(e) => setForm({ ...form, batch: e.target.value })}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="">Not set</option>
+                {BATCH_OPTIONS.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Section</label>
+              <select value={form.section}
+                onChange={(e) => setForm({ ...form, section: e.target.value })}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="">Not set</option>
+                {SECTION_OPTIONS.map((sec) => <option key={sec} value={sec}>Section {sec}</option>)}
+              </select>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">

@@ -1,5 +1,8 @@
 import mongoose, { Document, Model, Schema, Types } from "mongoose";
 
+export const BATCH_OPTIONS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"] as const;
+export type BatchType = typeof BATCH_OPTIONS[number];
+
 export interface IStudent extends Document {
   name: string;
   studentId: string;
@@ -7,6 +10,8 @@ export interface IStudent extends Document {
   phone?: string;
   block?: string;
   dormNumber?: string;
+  batch?: BatchType;
+  section?: string;
   school: Types.ObjectId;
   department: Types.ObjectId;
   enrolledCourses: Types.ObjectId[];
@@ -21,6 +26,8 @@ const StudentSchema = new Schema<IStudent>(
     phone: { type: String, trim: true },
     block: { type: String, trim: true },
     dormNumber: { type: String, trim: true },
+    batch: { type: String, enum: [...BATCH_OPTIONS], trim: true },
+    section: { type: String, trim: true },
     school: { type: Schema.Types.ObjectId, ref: "School", required: true },
     department: { type: Schema.Types.ObjectId, ref: "Department", required: true },
     enrolledCourses: [{ type: Schema.Types.ObjectId, ref: "Course" }],

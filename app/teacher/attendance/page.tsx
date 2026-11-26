@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import AttendancePageClient from "./AttendancePageClient";
+import { getServerToday } from "@/lib/today";
 
 export default async function AttendancePage({
   searchParams,
@@ -11,13 +12,16 @@ export default async function AttendancePage({
   if (!session) redirect("/login");
 
   const params = await searchParams;
-  const now = new Date();
+  // "Today" is computed on the server in the institution's timezone so that
+  // every device (mobile or desktop) sees the same date.
+  const today = getServerToday();
 
   return (
     <AttendancePageClient
       initialCourseId={params.course ?? ""}
-      initialMonth={Number(params.month ?? now.getMonth() + 1)}
-      initialYear={Number(params.year ?? now.getFullYear())}
+      initialMonth={Number(params.month ?? today.month)}
+      initialYear={Number(params.year ?? today.year)}
+      today={today}
     />
   );
 }

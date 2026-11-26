@@ -24,6 +24,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const { id } = await params;
   await connectDB();
   const body = await req.json();
+  // Convert empty optional strings to undefined so they clear the field
+  for (const key of ["phone", "block", "dormNumber", "batch", "section"]) {
+    if (body[key] === "") body[key] = undefined;
+  }
   const student = await Student.findByIdAndUpdate(id, body, { new: true });
   if (!student) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(student);

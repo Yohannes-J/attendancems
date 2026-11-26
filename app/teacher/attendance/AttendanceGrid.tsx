@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import type { TodayParts } from "@/lib/today";
 
 interface CourseInfo {
   _id: string;
@@ -16,6 +17,8 @@ interface Student {
   _id: string;
   name: string;
   studentId: string;
+  batch?: string;
+  section?: string;
 }
 
 interface AttendanceRecord {
@@ -58,33 +61,26 @@ function isClassDay(day: number, month: number, year: number, scheduledWeekdays:
   return scheduledWeekdays.has(weekday);
 }
 
-/** Is a given day in the past (strictly before today)? */
-function isPastDay(day: number, month: number, year: number): boolean {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const d = new Date(year, month - 1, day);
-  return d < today;
+/**
+ * Difference in calendar days between (year/month/day) and today.
+ * Positive = day is in the past, negative = day is in the future.
+ * Uses the SERVER-supplied today so all devices agree on the date.
+ */
+function diffFromToday(day: number, month: number, year: number, today: TodayParts): number {
+  const a = Date.UTC(year, month - 1, day);
+  const b = Date.UTC(today.year, today.month - 1, today.day);
+  return Math.round((b - a) / 86400000);
 }
 
-/** Is a given day today? */
-function isToday(day: number, month: number, year: number): boolean {
-  const today = new Date();
-  return (
-    today.getFullYear() === year &&
-    today.getMonth() + 1 === month &&
-    today.getDate() === day
-  );
+/** Is a given day today (per the server's timezone)? */
+function isTodayFn(day: number, month: number, year: number, today: TodayParts): boolean {
+  return year === today.year && month === today.month && day === today.day;
 }
 
-/** Is a given day within the allowed edit window (today or yesterday only) */
-function isWithinEditWindow(day: number, month: number, year: number): boolean {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const d = new Date(year, month - 1, day);
-  const diffMs = today.getTime() - d.getTime();
-  const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
-  // Allow today (diff=0) and yesterday (diff=1)
-  return diffDays >= 0 && diffDays <= 1;
+/** Is a given day within the allowed edit window (today or yesterday only)? */
+function isWithinEditWindow(day: number, month: number, year: number, today: TodayParts): boolean {
+  const diff = diffFromToday(day, month, year, today);
+  return diff >= 0 && diff <= 1;
 }
 
 export default function AttendanceGrid({
@@ -93,12 +89,14 @@ export default function AttendanceGrid({
   selectedCourse,
   month,
   year,
+  today,
 }: {
   courses: CourseInfo[];
   selectedCourseId: string;
   selectedCourse: CourseInfo | null;
   month: number;
   year: number;
+  today: TodayParts;
 }) {
   const router = useRouter();
   const [students, setStudents] = useState<Student[]>([]);
@@ -106,6 +104,7 @@ export default function AttendanceGrid({
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [sectionFilter, setSectionFilter] = useState<string>("");
 
   const daysInMonth = getDaysInMonth(month, year);
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
@@ -117,13 +116,11 @@ export default function AttendanceGrid({
   // Tickable = class day AND within edit window (today or yesterday)
   function canTick(day: number): boolean {
     if (!isClassDay(day, month, year, scheduledWeekdays)) return false;
-    return isWithinEditWindow(day, month, year);
+    return isWithinEditWindow(day, month, year, today);
   }
 
   function isFuture(day: number): boolean {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return new Date(year, month - 1, day) > today;
+    return diffFromToday(day, month, year, today) < 0;
   }
 
   // Class days that are tickable (past + today) — used for % calculation
@@ -143,6 +140,7 @@ export default function AttendanceGrid({
     const attendanceData: AttendanceRecord[] = await aRes.json();
 
     setStudents(studentData);
+    setSectionFilter(""); // reset filter when course changes
 
     const map: AttendanceMap = {};
     for (const s of studentData) {
@@ -161,6 +159,16 @@ export default function AttendanceGrid({
 
   useEffect(() => { loadStudentsAndAttendance(); }, [loadStudentsAndAttendance]);
 
+  // Distinct sections available for the loaded students
+  const availableSections = Array.from(
+    new Set(students.map((s) => s.section).filter(Boolean))
+  ).sort() as string[];
+
+  // Students after section filter (UI only — save always includes everyone)
+  const visibleStudents = sectionFilter
+    ? students.filter((s) => s.section === sectionFilter)
+    : students;
+
   function toggle(studentId: string, day: number) {
     if (!canTick(day)) return; // guard
     setAttendance((prev) => ({
@@ -175,7 +183,7 @@ export default function AttendanceGrid({
     if (!canTick(day)) return;
     setAttendance((prev) => {
       const next = { ...prev };
-      for (const s of students) {
+      for (const s of visibleStudents) {
         next[s._id] = { ...next[s._id], [day]: value };
       }
       return next;
@@ -197,7 +205,7 @@ export default function AttendanceGrid({
     if (!selectedCourseId) return;
     setSaving(true);
 
-    // Only save records for tickable class days
+    // Save records for all students (section filter is a viewing aid only)
     const records = students.flatMap((s) =>
       classDaysSoFar.map((d) => {
         const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -245,7 +253,7 @@ export default function AttendanceGrid({
     return Math.round((presentCount(studentId) / classDaysSoFar.length) * 100);
   }
 
-  const yearOptions = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i);
+  const yearOptions = Array.from({ length: 5 }, (_, i) => today.year - 2 + i);
 
   // Day header label — show weekday initial for context
   function dayLabel(d: number) {
@@ -275,7 +283,8 @@ export default function AttendanceGrid({
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Attendance</h1>          {selectedCourse && (
+          <h1 className="text-2xl font-bold text-gray-900">Attendance</h1>
+          {selectedCourse && (
             <p className="text-sm text-gray-500 mt-0.5">
               {selectedCourse.name} · {selectedCourse.department?.name}
               {selectedCourse.department?.school && ` · ${selectedCourse.department.school.name}`}
@@ -333,6 +342,23 @@ export default function AttendanceGrid({
             ))}
           </select>
         </div>
+
+        {/* Section filter — only shown when more than 1 section is enrolled */}
+        {availableSections.length > 1 && (
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">Section</label>
+            <select
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="">All Sections</option>
+              {availableSections.map((sec) => (
+                <option key={sec} value={sec}>Section {sec}</option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Schedule + stats strip */}
@@ -348,7 +374,12 @@ export default function AttendanceGrid({
               ))}
             </div>
           )}
-          <div className="flex gap-3 ml-auto text-xs text-gray-500">
+          <div className="flex flex-wrap gap-3 ml-auto text-xs text-gray-500">
+            {sectionFilter && (
+              <span className="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full font-medium">
+                Section {sectionFilter} · {visibleStudents.length} students
+              </span>
+            )}
             <span className="bg-gray-100 px-3 py-1 rounded-full">
               <strong className="text-gray-700">{totalClassDays}</strong> class days this month
             </span>
@@ -365,6 +396,10 @@ export default function AttendanceGrid({
         <div className="bg-white rounded-xl border border-gray-100 p-12 text-center text-gray-400">
           No students enrolled in this course yet. Ask admin to enroll students.
         </div>
+      ) : visibleStudents.length === 0 ? (
+        <div className="bg-white rounded-xl border border-gray-100 p-12 text-center text-gray-400">
+          No students in Section {sectionFilter}.
+        </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
@@ -372,7 +407,7 @@ export default function AttendanceGrid({
               <thead>
                 {/* Month header */}
                 <tr className="bg-indigo-600 text-white">
-                  <th className="text-left px-4 py-2 font-semibold sticky left-0 bg-indigo-600 z-10 w-52">
+                  <th className="text-left px-4 py-2 font-semibold sticky left-0 bg-indigo-600 z-10 w-56">
                     Student
                   </th>
                   <th className="text-center px-2 py-2 font-semibold" colSpan={days.length}>
@@ -391,13 +426,13 @@ export default function AttendanceGrid({
                     const classDay = isClassDay(d, month, year, scheduledWeekdays);
                     const tickable = canTick(d);
                     const future = isFuture(d);
-                    const today = isToday(d, month, year);
+                    const isT = isTodayFn(d, month, year, today);
                     const expired = classDay && !future && !tickable;
                     return (
                       <th
                         key={d}
                         className={`text-center py-1.5 w-9 font-medium transition-colors ${
-                          today
+                          isT
                             ? "bg-indigo-100 text-indigo-700"
                             : !classDay
                             ? "bg-gray-100 text-gray-300"
@@ -411,7 +446,7 @@ export default function AttendanceGrid({
                           !classDay ? "Not a class day"
                           : future ? "Future — cannot mark yet"
                           : expired ? "Locked — edit window passed (2+ days ago)"
-                          : today ? "Today"
+                          : isT ? "Today"
                           : "Yesterday — still editable"
                         }
                       >
@@ -444,7 +479,7 @@ export default function AttendanceGrid({
               </thead>
 
               <tbody>
-                {students.map((s, idx) => {
+                {visibleStudents.map((s, idx) => {
                   const pc = presentCount(s._id);
                   const pct = attendancePct(s._id);
                   return (
@@ -457,9 +492,21 @@ export default function AttendanceGrid({
                       {/* Sticky student name */}
                       <td className={`sticky left-0 z-10 px-4 py-2 ${idx % 2 === 0 ? "bg-white" : "bg-gray-50"}`}>
                         <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <p className="text-gray-900 font-semibold leading-tight">{s.name}</p>
-                            <p className="text-gray-400">{s.studentId}</p>
+                          <div className="min-w-0">
+                            <p className="text-gray-900 font-semibold leading-tight truncate">{s.name}</p>
+                            <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                              <span className="text-gray-400 text-xs">{s.studentId}</span>
+                              {s.batch && (
+                                <span className="bg-blue-50 text-blue-600 text-xs px-1.5 rounded font-medium">
+                                  {s.batch}
+                                </span>
+                              )}
+                              {s.section && (
+                                <span className="bg-purple-50 text-purple-600 text-xs px-1.5 rounded font-medium">
+                                  §{s.section}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <div className="flex gap-1 shrink-0">
                             <button
@@ -481,7 +528,7 @@ export default function AttendanceGrid({
                         const classDay = isClassDay(d, month, year, scheduledWeekdays);
                         const tickable = canTick(d);
                         const future = isFuture(d);
-                        const today = isToday(d, month, year);
+                        const isT = isTodayFn(d, month, year, today);
                         const checked = attendance[s._id]?.[d] ?? false;
                         // Expired = class day that passed the 1-day edit window
                         const expired = classDay && !future && !tickable;
@@ -490,7 +537,7 @@ export default function AttendanceGrid({
                           <td
                             key={d}
                             className={`text-center py-2 w-9 ${
-                              today
+                              isT
                                 ? "bg-indigo-50"
                                 : !classDay
                                 ? "bg-gray-100"
@@ -565,7 +612,8 @@ export default function AttendanceGrid({
               <strong className="text-gray-300">✗</strong> saved absent
             </span>
             <span className="ml-auto text-gray-400">
-              {students.length} students · {classDaysSoFar.length} elapsed class days · {totalClassDays} total this month
+              {visibleStudents.length} students{sectionFilter ? ` (Section ${sectionFilter})` : ` (${students.length} total)`}
+              {" "}· {classDaysSoFar.length} elapsed class days · {totalClassDays} total this month
             </span>
           </div>
         </div>

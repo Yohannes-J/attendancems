@@ -16,10 +16,14 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const deptId = searchParams.get("department");
   const courseId = searchParams.get("course");
+  const batch = searchParams.get("batch");
+  const section = searchParams.get("section");
 
   const filter: Record<string, unknown> = {};
   if (deptId) filter.department = new mongoose.Types.ObjectId(deptId);
   if (courseId) filter.enrolledCourses = { $elemMatch: { $eq: new mongoose.Types.ObjectId(courseId) } };
+  if (batch) filter.batch = batch;
+  if (section) filter.section = section;
 
   const students = await Student.find(filter)
     .populate("school", "name")
@@ -73,6 +77,8 @@ export async function POST(req: NextRequest) {
     phone: body.phone || undefined,
     block: body.block || undefined,
     dormNumber: body.dormNumber || undefined,
+    batch: body.batch || undefined,
+    section: (body.section || undefined) as string | undefined,
     school: body.school,
     department: body.department,
     enrolledCourses,

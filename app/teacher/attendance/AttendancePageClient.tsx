@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import AttendanceGrid from "./AttendanceGrid";
+import type { TodayParts } from "@/lib/today";
 
 interface CourseInfo {
   _id: string;
@@ -15,10 +16,12 @@ export default function AttendancePageClient({
   initialCourseId,
   initialMonth,
   initialYear,
+  today,
 }: {
   initialCourseId: string;
   initialMonth: number;
   initialYear: number;
+  today: TodayParts;
 }) {
   const [courses, setCourses] = useState<CourseInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,6 +51,7 @@ export default function AttendancePageClient({
       selectedCourse={selectedCourse}
       month={initialMonth}
       year={initialYear}
+      today={today}
     />
   );
 }
