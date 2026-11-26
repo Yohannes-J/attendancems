@@ -5,7 +5,9 @@ import Sidebar from "@/components/Sidebar";
 export default async function TeacherLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   if (!session) redirect("/login");
-  if ((session.user as { role?: string }).role !== "teacher") redirect("/admin");
+  const role = (session.user as { role?: string }).role;
+  if (role === "admin") redirect("/admin");
+  if (role === "head") redirect("/head");
 
   return (
     <div className="flex min-h-screen">

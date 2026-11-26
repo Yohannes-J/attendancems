@@ -57,11 +57,21 @@ const flows: { title: string; icon: string; steps: { label: string; detail: stri
     ],
   },
   {
+    title: "Department Head",
+    icon: "🧑‍💼",
+    steps: [
+      { label: "Create a head", detail: "Admin → Teachers → Add, choose Role = Department Head and select the department. That account logs into /head instead of /teacher." },
+      { label: "Dashboard", detail: "Shows total students, teachers, courses, sections, today's attendance, overall attendance percentage, students below 75%, and a per-course overview — all scoped to their department." },
+      { label: "Courses & Students", detail: "The head can browse every course (teacher, schedule, enrolled, attendance %) and every student (year, section, attendance %, low flag) of the department." },
+    ],
+  },
+  {
     title: "Roles & access",
     icon: "🔐",
     steps: [
       { label: "Admin", detail: "Sees /admin: schools, departments, semesters, courses, teachers, students, and other admins. Cannot appear as a teacher anywhere." },
       { label: "Teacher", detail: "Sees /teacher: dashboard statistics and the attendance grid, only for courses assigned to them in the active semester." },
+      { label: "Department Head", detail: "Sees /head: department-wide statistics, course overview, and student attendance monitoring. Cannot mark attendance." },
       { label: "Login", detail: "Everyone signs in at /login with email and password (NextAuth). Sign out from the sidebar." },
     ],
   },

@@ -5,7 +5,10 @@ import Sidebar from "@/components/Sidebar";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   if (!session) redirect("/login");
-  if ((session.user as { role?: string }).role !== "admin") redirect("/teacher");
+  const role = (session.user as { role?: string }).role;
+  if (role === "teacher") redirect("/teacher");
+  if (role === "head") redirect("/head");
+  if (role !== "admin") redirect("/login");
 
   return (
     <div className="flex min-h-screen">

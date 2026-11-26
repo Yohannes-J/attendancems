@@ -8,6 +8,7 @@ export default async function HomePage() {
   const role = (session.user as { role?: string }).role;
   if (role === "admin") redirect("/admin");
   if (role === "teacher") redirect("/teacher");
+  if (role === "head") redirect("/head");
 
   redirect("/login");
 }

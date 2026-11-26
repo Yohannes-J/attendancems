@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 
 interface NavItem { label: string; href: string; icon: React.ReactNode; }
-interface SidebarProps { role: "admin" | "teacher"; userName: string; }
+interface SidebarProps { role: "admin" | "teacher" | "head"; userName: string; }
 
 const adminNav: NavItem[] = [
   { label: "Dashboard", href: "/admin", icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg> },
@@ -24,9 +24,15 @@ const teacherNav: NavItem[] = [
   { label: "Attendance", href: "/teacher/attendance", icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg> },
 ];
 
+const headNav: NavItem[] = [
+  { label: "Dashboard", href: "/head", icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg> },
+  { label: "Courses", href: "/head/courses", icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg> },
+  { label: "Students", href: "/head/students", icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg> },
+];
+
 function SidebarContent({ role, userName, nav, onClose }: { role: string; userName: string; nav: NavItem[]; onClose?: () => void; }) {
   const pathname = usePathname();
-  const base = role === "admin" ? "/admin" : "/teacher";
+  const base = role === "admin" ? "/admin" : role === "head" ? "/head" : "/teacher";
 
   return (
     <div className="flex flex-col h-full bg-green-900">
@@ -76,7 +82,7 @@ function SidebarContent({ role, userName, nav, onClose }: { role: string; userNa
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-white text-sm font-medium truncate">{userName}</p>
-            <p className="text-green-300 text-xs capitalize">{role}</p>
+            <p className="text-green-300 text-xs">{role === "head" ? "Department Head" : role === "teacher" ? "Teacher" : "Admin"}</p>
           </div>
         </div>
         <button onClick={() => signOut({ callbackUrl: "/login" })}
@@ -94,7 +100,7 @@ function SidebarContent({ role, userName, nav, onClose }: { role: string; userNa
 export default function Sidebar({ role, userName }: SidebarProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
-  const nav = role === "admin" ? adminNav : teacherNav;
+  const nav = role === "admin" ? adminNav : role === "head" ? headNav : teacherNav;
 
   // Close drawer on route change
   useEffect(() => { setOpen(false); }, [pathname]);
