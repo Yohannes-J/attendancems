@@ -31,7 +31,8 @@ const flows: { title: string; icon: string; steps: { label: string; detail: stri
     steps: [
       { label: "Register a student", detail: "Admin → Students → pick a department card → Add Student. Name and Student ID are required; email is optional." },
       { label: "Assign Year and Section", detail: "Choose the Year (1st–5th) and Section (A–F), e.g. 4th Year Section A and 4th Year Section B for the same software engineering class." },
-      { label: "Auto-enrollment", detail: "When saved, the student is automatically enrolled in every course of their department for the active semester." },
+      { label: "Auto-enrollment on student create", detail: "When a student is created, the system still auto-assigns all active-semester courses of their department — the Assign Courses page lets you change that at any time." },
+      { label: "Assign Courses page", detail: "Admin → Assign Courses (or Head → Assign Courses): pick a Department, Year and/or Section, check the courses you want, then click Assign. This replaces the enrolled course list for every student in that group at once. Use it whenever a year/section needs a different set of courses." },
       { label: "Browse filtered", detail: "The students list is fetched per department + Year + Section — never the whole school at once. Use the Year and Section filters above the table." },
     ],
   },
