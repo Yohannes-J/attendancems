@@ -77,48 +77,92 @@ export async function POST(req: NextRequest) {
     if (school) schoolId = school;
   }
 
-  const existing = await Student.findOne({
-    $or: [{ studentId: body.studentId }, ...(body.email ? [{ email: body.email }] : [])],
-  });
-  if (existing) {
-    return NextResponse.json({ error: "Student ID or email already exists" }, { status: 400 });
+  // Validate the required fields BEFORE touching the database so we
+  // return a readable JSON error instead of a raw 500
+  if (!body.name || !body.studentId) {
+    return NextResponse.json(
+      { error: "Name and Student ID are required" },
+      { status: 400 }
+    );
+  }
+  if (!body.department) {
+    return NextResponse.json(
+      { error: "Department is required — select a department first" },
+      { status: 400 }
+    );
+  }
+  // School is required by the schema; derive it from the department when missing
+  if (!schoolId) {
+    const school = await getDepartmentSchool(
+      new mongoose.Types.ObjectId(String(body.department))
+    );
+    schoolId = school ?? undefined;
+  }
+  if (!schoolId) {
+    return NextResponse.json(
+      { error: "School is required — the selected department has no school set" },
+      { status: 400 }
+    );
   }
 
-  // Auto-assign courses from the active semester for this department
-  let enrolledCourses: mongoose.Types.ObjectId[] = [];
-  if (body.department) {
-    const activeSemester = await Semester.findOne({ isActive: true });
-    if (activeSemester) {
-      const deptCourses = await Course.find({
-        department: new mongoose.Types.ObjectId(body.department),
-        semester: activeSemester._id,
-      }).select("_id");
-      enrolledCourses = deptCourses.map((c) => c._id as mongoose.Types.ObjectId);
-    } else {
-      // No active semester — assign all courses of this department regardless
-      const deptCourses = await Course.find({
-        department: new mongoose.Types.ObjectId(body.department),
-      }).select("_id");
-      enrolledCourses = deptCourses.map((c) => c._id as mongoose.Types.ObjectId);
+  try {
+    const existing = await Student.findOne({
+      $or: [{ studentId: body.studentId }, ...(body.email ? [{ email: body.email }] : [])],
+    });
+    if (existing) {
+      return NextResponse.json(
+        { error: "Student ID or email already exists" },
+        { status: 400 }
+      );
     }
+
+    // Auto-assign courses from the active semester for this department
+    let enrolledCourses: mongoose.Types.ObjectId[] = [];
+    if (body.department) {
+      const activeSemester = await Semester.findOne({ isActive: true });
+      if (activeSemester) {
+        const deptCourses = await Course.find({
+          department: new mongoose.Types.ObjectId(body.department),
+          semester: activeSemester._id,
+        }).select("_id");
+        enrolledCourses = deptCourses.map((c) => c._id as mongoose.Types.ObjectId);
+      } else {
+        // No active semester — assign all courses of this department regardless
+        const deptCourses = await Course.find({
+          department: new mongoose.Types.ObjectId(body.department),
+        }).select("_id");
+        enrolledCourses = deptCourses.map((c) => c._id as mongoose.Types.ObjectId);
+      }
+    }
+
+    const student = await Student.create({
+      name: body.name,
+      studentId: body.studentId,
+      // Email is optional — leave the field unset when not provided
+      email: body.email || undefined,
+      phone: body.phone || undefined,
+      block: body.block || undefined,
+      dormNumber: body.dormNumber || undefined,
+      batch: body.batch || undefined,
+      section: (body.section || undefined) as string | undefined,
+      school: schoolId,
+      department: body.department,
+      enrolledCourses,
+    });
+
+    return NextResponse.json(student, { status: 201 });
+  } catch (err: unknown) {
+    const e = err as { code?: number; message?: string };
+    if (e?.code === 11000) {
+      return NextResponse.json(
+        { error: "Student ID or email already exists" },
+        { status: 400 }
+      );
+    }
+    console.error("Create student failed:", err);
+    return NextResponse.json(
+      { error: e?.message ? `Failed to create student: ${e.message}` : "Failed to create student" },
+      { status: 500 }
+    );
   }
-
-  const student = await Student.create({
-    name: body.name,
-    studentId: body.studentId,
-    // Email is optional — leave the field unset when not provided
-    // (an old unique index on email may still exist in the DB, and multiple
-    // documents with the SAME stored value would violate it)
-    email: body.email || undefined,
-    phone: body.phone || undefined,
-    block: body.block || undefined,
-    dormNumber: body.dormNumber || undefined,
-    batch: body.batch || undefined,
-    section: (body.section || undefined) as string | undefined,
-    school: schoolId,
-    department: body.department,
-    enrolledCourses,
-  });
-
-  return NextResponse.json(student, { status: 201 });
 }

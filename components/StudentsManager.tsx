@@ -167,7 +167,17 @@ export default function StudentsManager({
       body: JSON.stringify(form),
     });
     setSaving(false);
-    if (!res.ok) { setError((await res.json()).error ?? "Failed"); toast.error((await res.clone().json()).error ?? "Failed to save"); return; }
+    if (!res.ok) {
+      // The error body may be empty or non-JSON (e.g. a 500 with no payload)
+      let message = `Request failed (${res.status})`;
+      try {
+        const d = await res.json();
+        if (d?.error) message = d.error;
+      } catch { /* empty body — keep the default message */ }
+      setError(message);
+      toast.error(message);
+      return;
+    }
     toast.success(editing ? "Student updated" : "Student registered");
     setModalOpen(false);
     // Refresh both the counts (card numbers) and the student list
