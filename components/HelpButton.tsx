@@ -62,7 +62,9 @@ const flows: { title: string; icon: string; steps: { label: string; detail: stri
     steps: [
       { label: "Create a head", detail: "Admin → Teachers → Add, choose Role = Department Head and select the department. That account logs into /head instead of /teacher." },
       { label: "Dashboard", detail: "Shows total students, teachers, courses, sections, today's attendance, overall attendance percentage, students below 75%, and a per-course overview — all scoped to their department." },
-      { label: "Courses & Students", detail: "The head can browse every course (teacher, schedule, enrolled, attendance %) and every student (year, section, attendance %, low flag) of the department." },
+      { label: "Manage students", detail: "Head → Students: add, edit, and delete students of their department, with Year (batch) and Section assignment. The department is fixed to their own." },
+      { label: "Manage courses", detail: "Head → Courses: create, edit, and delete courses of their department, assign teachers, and set weekly schedules. Department is locked automatically." },
+      { label: "Add teachers", detail: "Head → Teachers: register new teacher accounts. School and department are filled automatically from the head's department; heads cannot create or delete other heads." },
     ],
   },
   {
