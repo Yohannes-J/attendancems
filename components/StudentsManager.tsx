@@ -23,7 +23,7 @@ interface Student {
 }
 
 const BATCH_OPTIONS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"];
-const SECTION_OPTIONS = ["A", "B", "C", "D", "E", "F"];
+const SECTION_OPTIONS = ["1", "2", "3", "4"];
 
 const PAGE_SIZE = 8;
 
@@ -358,7 +358,7 @@ export default function StudentsManager({
                         </td>
                         <td className="px-6 py-3">
                           {s.section
-                            ? <span className="bg-purple-50 text-purple-600 text-xs px-2 py-0.5 rounded font-medium">§ {s.section}</span>
+                            ? <span className="bg-purple-50 text-purple-600 text-xs px-2 py-0.5 rounded font-medium">Sec {s.section}</span>
                             : <span className="text-gray-400">—</span>}
                         </td>
                         <td className="px-6 py-3 text-gray-500">{s.block ?? "—"}</td>
@@ -400,7 +400,7 @@ export default function StudentsManager({
                         <div className="flex gap-3 mt-1 text-xs text-gray-400">
                           {s.phone && <span>📞 {s.phone}</span>}
                           {s.batch && <span className="bg-blue-50 text-blue-600 px-1.5 rounded font-medium">{s.batch}</span>}
-                          {s.section && <span className="bg-purple-50 text-purple-600 px-1.5 rounded font-medium">§{s.section}</span>}
+                          {s.section && <span className="bg-purple-50 text-purple-600 px-1.5 rounded font-medium">Sec {s.section}</span>}
                           {s.block && <span>Block {s.block}</span>}
                           {s.dormNumber && <span>Dorm {s.dormNumber}</span>}
                         </div>

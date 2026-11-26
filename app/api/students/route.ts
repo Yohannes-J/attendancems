@@ -30,7 +30,23 @@ export async function GET(req: NextRequest) {
     filter.department = new mongoose.Types.ObjectId(deptId);
   }
 
-  if (courseId) filter.enrolledCourses = { $elemMatch: { $eq: new mongoose.Types.ObjectId(courseId) } };
+  if (courseId) {
+    // Resolve the course's department: every student of that department
+    // attends its courses. Relying only on the stored enrolledCourses list
+    // misses students added before the course existed.
+    const course = await Course.findById(courseId).select("department").lean();
+    const courseDept = course ? String(course.department) : null;
+
+    if (courseDept && (!filter.department || String(filter.department) === courseDept)) {
+      filter.department = new mongoose.Types.ObjectId(courseDept);
+    } else if (!courseDept) {
+      // Unknown course — fall back to the stored enrollment list
+      filter.enrolledCourses = { $elemMatch: { $eq: new mongoose.Types.ObjectId(courseId) } };
+    }
+    // else: the course belongs to a different department than the caller's
+    // scope — keep the caller's own department filter (head scoping).
+  }
+
   if (batch) filter.batch = batch;
   if (section) filter.section = section;
 

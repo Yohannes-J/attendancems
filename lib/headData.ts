@@ -160,10 +160,6 @@ export async function getHeadData(deptId: string | mongoose.Types.ObjectId): Pro
       const id = String(c._id);
       const recs = records.filter((r) => String(r.course) === id);
       const cPresent = recs.filter((r) => r.present).length;
-      const enrolled = await Student.countDocuments({
-        department: deptObjectId,
-        enrolledCourses: { $elemMatch: { $eq: c._id } },
-      });
       const teacher = c.teacher as unknown as { name?: string; _id?: string } | null;
       return {
         courseId: id,
@@ -171,7 +167,9 @@ export async function getHeadData(deptId: string | mongoose.Types.ObjectId): Pro
         name: c.name,
         teacherName: teacher?.name ?? "Unassigned",
         schedule: (c.schedule ?? []) as { day: string; time: string }[],
-        enrolled,
+        // Department-wide enrollment: every student of the department
+        // attends the department's courses
+        enrolled: students.length,
         present: cPresent,
         absent: recs.length - cPresent,
         pct: recs.length ? Math.round((cPresent / recs.length) * 100) : 0,

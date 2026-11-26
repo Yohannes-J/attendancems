@@ -38,12 +38,15 @@ export async function GET(_req: NextRequest) {
 
   const courseIds = courses.map((c) => c._id as mongoose.Types.ObjectId);
 
-  // Enrolled student count per course
+  // Enrolled student count per course — every student of the course's
+  // department attends it (department-wide enrollment)
   const enrolledCounts: Record<string, number> = {};
   for (const c of courses) {
-    enrolledCounts[String(c._id)] = await Student.countDocuments({
-      enrolledCourses: { $elemMatch: { $eq: c._id } },
-    });
+    const cDept = (c as unknown as { department?: { _id?: string } | string }).department;
+    const deptId = typeof cDept === "string" ? cDept : cDept?._id;
+    enrolledCounts[String(c._id)] = deptId
+      ? await Student.countDocuments({ department: new mongoose.Types.ObjectId(String(deptId)) })
+      : 0;
   }
 
   // All attendance records for this teacher's courses, current month

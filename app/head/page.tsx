@@ -68,7 +68,7 @@ export default async function HeadDashboard() {
               <div key={b} className="flex items-center gap-2">
                 <span className="bg-blue-50 text-blue-700 text-sm font-semibold px-2.5 py-1 rounded">{b}</span>
                 <span className="text-xs text-gray-400">
-                  {data.sections.map((s) => `§${s}`).join(" ") || "no sections"}
+                  {data.sections.map((s) => `Sec ${s}`).join(" · ") || "no sections"}
                 </span>
               </div>
             ))}
@@ -158,7 +158,7 @@ export default async function HeadDashboard() {
                     <td className="px-5 py-2.5 font-medium text-gray-900">{s.name}</td>
                     <td className="px-5 py-2.5 text-gray-500 font-mono text-xs">{s.studentId}</td>
                     <td className="px-5 py-2.5 text-gray-500">{s.batch || "—"}</td>
-                    <td className="px-5 py-2.5 text-gray-500">{s.section ? `§${s.section}` : "—"}</td>
+                    <td className="px-5 py-2.5 text-gray-500">{s.section ? `Sec ${s.section}` : "—"}</td>
                     <td className="px-5 py-2.5 text-center text-gray-500">
                       {s.present}<span className="text-gray-400">/{s.total}</span>
                     </td>

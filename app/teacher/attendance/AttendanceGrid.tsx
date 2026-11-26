@@ -601,7 +601,7 @@ export default function AttendanceGrid({
                               )}
                               {s.section && (
                                 <span className="bg-purple-50 text-purple-600 text-xs px-1.5 rounded font-medium">
-                                  §{s.section}
+                                  Sec {s.section}
                                 </span>
                               )}
                             </div>
