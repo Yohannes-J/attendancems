@@ -262,6 +262,58 @@ export default function AttendanceGrid({
 
   const yearOptions = Array.from({ length: 5 }, (_, i) => today.year - 2 + i);
 
+  // ── Excel export ──────────────────────────────────────────────
+  async function exportExcel() {
+    const XLSX = await import("xlsx");
+    const dayLabels = days.map((d) => `${d} ${dayLabel(d)}`);
+
+    // Meta rows at the top of the sheet
+    const rows: (string | number)[][] = [];
+    rows.push([`${selectedCourse?.name ?? "Course"} (${selectedCourse?.code ?? ""})`]);
+    rows.push([`${MONTHS[month - 1]} ${year}`]);
+    if (batchFilter || sectionFilter) {
+      rows.push([`Filtered: ${batchFilter ? batchFilter : ""}${batchFilter && sectionFilter ? " · " : ""}${sectionFilter ? `Section ${sectionFilter}` : ""}`]);
+    }
+    rows.push(["Exported", `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`]);
+    rows.push([]);
+
+    // Header
+    rows.push(["No.", "Student Name", "Student ID", "Year", "Section", ...dayLabels, "Present", "Attendance %"]);
+
+    // One row per (visible) student
+    visibleStudents.forEach((s, i) => {
+      const cells: (string | number)[] = [
+        i + 1,
+        s.name,
+        s.studentId,
+        s.batch ?? "",
+        s.section ?? "",
+      ];
+      for (const d of days) {
+        const classDay = isClassDay(d, month, year, scheduledWeekdays);
+        if (!classDay) {
+          cells.push("-");
+        } else if (isFuture(d)) {
+          cells.push("");
+        } else if (canTick(d)) {
+          cells.push(attendance[s._id]?.[d] ? "P" : "A");
+        } else {
+          // Locked past day — show saved value
+          cells.push(attendance[s._id]?.[d] ? "P" : "A");
+        }
+      }
+      cells.push(presentCount(s._id));
+      cells.push(`${attendancePct(s._id)}%`);
+      rows.push(cells);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, `${MONTHS[month - 1]} ${year}`);
+    const fileName = `${selectedCourse?.code ?? "course"}_${MONTHS[month - 1]}_${year}${batchFilter ? `_${batchFilter.replace(" ", "")}` : ""}${sectionFilter ? `_sec${sectionFilter}` : ""}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+  }
+
   // Day header label — show weekday initial for context
   function dayLabel(d: number) {
     const weekday = new Date(year, month - 1, d).getDay();
@@ -298,17 +350,29 @@ export default function AttendanceGrid({
             </p>
           )}
         </div>
-        <button
-          onClick={saveAttendance}
-          disabled={saving || students.length === 0}
-          className={`px-5 py-2 rounded-lg text-sm font-semibold transition-colors ${
-            saved
-              ? "bg-green-600 text-white"
-              : "bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
-          }`}
-        >
-          {saving ? "Saving…" : saved ? "✓ Saved!" : "Save Attendance"}
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={exportExcel}
+            disabled={students.length === 0}
+            className="px-5 py-2 rounded-lg text-sm font-semibold bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 transition-colors flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+            </svg>
+            Export Excel
+          </button>
+          <button
+            onClick={saveAttendance}
+            disabled={saving || students.length === 0}
+            className={`px-5 py-2 rounded-lg text-sm font-semibold transition-colors ${
+              saved
+                ? "bg-green-600 text-white"
+                : "bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+            }`}
+          >
+            {saving ? "Saving…" : saved ? "✓ Saved!" : "Save Attendance"}
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
