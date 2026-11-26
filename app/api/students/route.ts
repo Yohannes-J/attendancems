@@ -9,6 +9,34 @@ import "@/models/Department";
 import mongoose from "mongoose";
 import { getWriterRole, getDepartmentSchool } from "@/lib/roleGuard";
 
+/**
+ * The email field is optional now, but the database may still hold the old
+ * UNIQUE index on email (created before email became optional). Under that
+ * index only ONE student in the whole collection may have no email, so the
+ * second student without an email always fails with a duplicate-key error.
+ *
+ * This removes empty emails and drops the stale index. Safe to run more
+ * than once.
+ */
+async function fixStaleEmailIndex() {
+  // Unset empty/null emails so stored documents carry no value at all
+  // (a null query also matches documents missing the field entirely)
+  await Student.collection.updateMany(
+    { email: null },
+    { $unset: { email: "" } }
+  );
+  await Student.collection.updateMany(
+    { email: "" },
+    { $unset: { email: "" } }
+  );
+  // Drop the legacy unique index (ignore "index not found")
+  try {
+    await Student.collection.dropIndex("email_1");
+  } catch {
+    // already gone
+  }
+}
+
 export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -105,37 +133,27 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  try {
-    const existing = await Student.findOne({
-      $or: [{ studentId: body.studentId }, ...(body.email ? [{ email: body.email }] : [])],
-    });
-    if (existing) {
-      return NextResponse.json(
-        { error: "Student ID or email already exists" },
-        { status: 400 }
-      );
+  // Auto-assign courses from the active semester for this department
+  let enrolledCourses: mongoose.Types.ObjectId[] = [];
+  if (body.department) {
+    const activeSemester = await Semester.findOne({ isActive: true });
+    if (activeSemester) {
+      const deptCourses = await Course.find({
+        department: new mongoose.Types.ObjectId(body.department),
+        semester: activeSemester._id,
+      }).select("_id");
+      enrolledCourses = deptCourses.map((c) => c._id as mongoose.Types.ObjectId);
+    } else {
+      // No active semester — assign all courses of this department regardless
+      const deptCourses = await Course.find({
+        department: new mongoose.Types.ObjectId(body.department),
+      }).select("_id");
+      enrolledCourses = deptCourses.map((c) => c._id as mongoose.Types.ObjectId);
     }
+  }
 
-    // Auto-assign courses from the active semester for this department
-    let enrolledCourses: mongoose.Types.ObjectId[] = [];
-    if (body.department) {
-      const activeSemester = await Semester.findOne({ isActive: true });
-      if (activeSemester) {
-        const deptCourses = await Course.find({
-          department: new mongoose.Types.ObjectId(body.department),
-          semester: activeSemester._id,
-        }).select("_id");
-        enrolledCourses = deptCourses.map((c) => c._id as mongoose.Types.ObjectId);
-      } else {
-        // No active semester — assign all courses of this department regardless
-        const deptCourses = await Course.find({
-          department: new mongoose.Types.ObjectId(body.department),
-        }).select("_id");
-        enrolledCourses = deptCourses.map((c) => c._id as mongoose.Types.ObjectId);
-      }
-    }
-
-    const student = await Student.create({
+  const createStudent = () =>
+    Student.create({
       name: body.name,
       studentId: body.studentId,
       // Email is optional — leave the field unset when not provided
@@ -150,12 +168,37 @@ export async function POST(req: NextRequest) {
       enrolledCourses,
     });
 
+  try {
+    const existing = await Student.findOne({
+      $or: [{ studentId: body.studentId }, ...(body.email ? [{ email: body.email }] : [])],
+    });
+    if (existing) {
+      return NextResponse.json(
+        { error: "A student with this ID or email already exists" },
+        { status: 400 }
+      );
+    }
+
+    const student = await createStudent();
+
     return NextResponse.json(student, { status: 201 });
   } catch (err: unknown) {
-    const e = err as { code?: number; message?: string };
+    const e = err as { code?: number; keyPattern?: Record<string, number>; message?: string };
+
     if (e?.code === 11000) {
+      // A duplicate on EMAIL (not studentId) can only come from the stale
+      // unique index: several students have no email. Repair and retry once.
+      if (e.keyPattern?.email) {
+        try {
+          await fixStaleEmailIndex();
+          const student = await createStudent();
+          return NextResponse.json(student, { status: 201 });
+        } catch (retryErr) {
+          console.error("Retry after email index fix failed:", retryErr);
+        }
+      }
       return NextResponse.json(
-        { error: "Student ID or email already exists" },
+        { error: "A student with this Student ID already exists" },
         { status: 400 }
       );
     }
