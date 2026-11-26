@@ -7,6 +7,7 @@ import Course from "@/models/Course";
 import "@/models/School";
 import "@/models/Department";
 import mongoose from "mongoose";
+import { getWriterRole, getDepartmentSchool } from "@/lib/roleGuard";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -20,7 +21,15 @@ export async function GET(req: NextRequest) {
   const section = searchParams.get("section");
 
   const filter: Record<string, unknown> = {};
-  if (deptId) filter.department = new mongoose.Types.ObjectId(deptId);
+
+  // A department head always sees only their own department's students
+  const writer = await getWriterRole();
+  if (writer.ok && writer.role === "head") {
+    filter.department = writer.deptId;
+  } else if (deptId) {
+    filter.department = new mongoose.Types.ObjectId(deptId);
+  }
+
   if (courseId) filter.enrolledCourses = { $elemMatch: { $eq: new mongoose.Types.ObjectId(courseId) } };
   if (batch) filter.batch = batch;
   if (section) filter.section = section;
@@ -36,18 +45,25 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session || (session.user as { role?: string }).role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const writer = await getWriterRole();
+  if (!writer.ok) {
+    return NextResponse.json({ error: writer.error }, { status: writer.status });
   }
 
   await connectDB();
   const body = await req.json();
 
-  // Email is optional — only check duplicates for fields that were provided
-  const orConditions: Record<string, string>[] = [{ studentId: body.studentId }];
-  if (body.email) orConditions.push({ email: body.email });
-  const existing = await Student.findOne({ $or: orConditions });
+  // A head can only register students in their own department
+  let schoolId = body.school;
+  if (writer.role === "head") {
+    body.department = String(writer.deptId);
+    const school = await getDepartmentSchool(writer.deptId);
+    if (school) schoolId = school;
+  }
+
+  const existing = await Student.findOne({
+    $or: [{ studentId: body.studentId }, ...(body.email ? [{ email: body.email }] : [])],
+  });
   if (existing) {
     return NextResponse.json({ error: "Student ID or email already exists" }, { status: 400 });
   }
@@ -83,7 +99,7 @@ export async function POST(req: NextRequest) {
     dormNumber: body.dormNumber || undefined,
     batch: body.batch || undefined,
     section: (body.section || undefined) as string | undefined,
-    school: body.school,
+    school: schoolId,
     department: body.department,
     enrolledCourses,
   });

@@ -5,6 +5,8 @@ import Course from "@/models/Course";
 import "@/models/Department";
 import "@/models/User";
 import "@/models/Semester";
+import mongoose from "mongoose";
+import { getWriterRole } from "@/lib/roleGuard";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -17,7 +19,14 @@ export async function GET(req: NextRequest) {
   const semesterId = searchParams.get("semester");
 
   const filter: Record<string, string> = {};
-  if (deptId) filter.department = deptId;
+
+  // A department head always sees only their own department's courses
+  const writer = await getWriterRole();
+  if (writer.ok && writer.role === "head") {
+    filter.department = String(writer.deptId);
+  } else if (deptId) {
+    filter.department = deptId;
+  }
   if (teacherId) filter.teacher = teacherId;
   if (semesterId) filter.semester = semesterId;
 
@@ -32,17 +41,21 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session || (session.user as { role?: string }).role !== "admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const writer = await getWriterRole();
+  if (!writer.ok) {
+    return NextResponse.json({ error: writer.error }, { status: writer.status });
   }
 
   await connectDB();
   const body = await req.json();
+
+  // A head can only create courses in their own department
+  const department = writer.role === "head" ? String(writer.deptId) : body.department;
+
   const course = await Course.create({
     name: body.name,
     code: body.code,
-    department: body.department,
+    department,
     semester: body.semester || null,
     teacher: body.teacher || null,
     schedule: body.schedule || [],
