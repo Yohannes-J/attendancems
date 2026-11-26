@@ -25,7 +25,7 @@ interface Student {
 const BATCH_OPTIONS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"];
 const SECTION_OPTIONS = ["1", "2", "3", "4"];
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE_OPTIONS = [8, 10, 15, 25, 50];
 
 export default function StudentsManager({
   lockedDeptId,
@@ -46,6 +46,7 @@ export default function StudentsManager({
   // View state: null = cards view, string = selected dept id
   const [selectedDept, setSelectedDept] = useState<string | null>(lockedDeptId ?? null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState("");
   const [batchFilter, setBatchFilter] = useState("");
   const [sectionFilter, setSectionFilter] = useState("");
@@ -101,8 +102,11 @@ export default function StudentsManager({
       .catch(() => setLoadingList(false));
   }, [selectedDept, batchFilter, sectionFilter, refreshKey]);
 
-  // Reset page when search or filters change
-  useEffect(() => { setPage(1); }, [search, selectedDept, batchFilter, sectionFilter]);
+  // Reset page when search, page size, or filters change
+  useEffect(() => { setPage(1); }, [search, selectedDept, batchFilter, sectionFilter, pageSize]);
+
+  // Keep the page in range when the list shrinks
+  useEffect(() => { setPage((p) => Math.min(p, Math.max(1, Math.ceil(searchFiltered.length / pageSize)))); }, [pageSize]);
 
   function getCourseIdsForDept(deptId: string): string[] {
     return courses
@@ -191,8 +195,16 @@ export default function StudentsManager({
       (s.email ?? "").toLowerCase().includes(search.toLowerCase()))
   );
 
-  const totalPages = Math.max(1, Math.ceil(searchFiltered.length / PAGE_SIZE));
-  const paginated = searchFiltered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(searchFiltered.length / pageSize));
+  const paginated = searchFiltered.slice((page - 1) * pageSize, page * pageSize);
+
+  // Windowed page numbers — at most 7 buttons at a time
+  const pageWindow = (() => {
+    const max = 7;
+    if (totalPages <= max) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const start = Math.max(1, Math.min(page - 3, totalPages - max + 1));
+    return Array.from({ length: max }, (_, i) => start + i);
+  })();
 
   const selectedDeptObj = departments.find((d) => d._id === selectedDept);
   const filteredDepts = form.school
@@ -314,6 +326,16 @@ export default function StudentsManager({
               <option value="">All Sections</option>
               {SECTION_OPTIONS.map((sec) => <option key={sec} value={sec}>Section {sec}</option>)}
             </select>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              title="Rows per page"
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {PAGE_SIZE_OPTIONS.map((n) => (
+                <option key={n} value={n}>{n} / page</option>
+              ))}
+            </select>
           </div>
 
           {loadingList ? (
@@ -374,10 +396,10 @@ export default function StudentsManager({
                 {/* Pagination inside desktop table */}
                 {totalPages > 1 && (
                   <div className="flex items-center justify-between px-6 py-3 bg-gray-50 border-t border-gray-100">
-                    <p className="text-xs text-gray-500">Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, searchFiltered.length)} of {searchFiltered.length}</p>
+                    <p className="text-xs text-gray-500">Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, searchFiltered.length)} of {searchFiltered.length}</p>
                     <div className="flex items-center gap-1">
                       <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 disabled:opacity-40">← Prev</button>
-                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                      {pageWindow.map((p) => (
                         <button key={p} onClick={() => setPage(p)} className={`px-3 py-1.5 text-xs rounded-lg border transition-colors ${p === page ? "bg-indigo-600 text-white border-indigo-600" : "border-gray-200 text-gray-600 hover:bg-gray-100"}`}>{p}</button>
                       ))}
                       <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages} className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 disabled:opacity-40">Next →</button>
@@ -415,7 +437,7 @@ export default function StudentsManager({
                 {/* Mobile pagination */}
                 {totalPages > 1 && (
                   <div className="flex items-center justify-between py-2">
-                    <p className="text-xs text-gray-500">{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, searchFiltered.length)} of {searchFiltered.length}</p>
+                    <p className="text-xs text-gray-500">{(page - 1) * pageSize + 1}–{Math.min(page * pageSize, searchFiltered.length)} of {searchFiltered.length}</p>
                     <div className="flex gap-2">
                       <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 disabled:opacity-40">← Prev</button>
                       <span className="px-3 py-1.5 text-xs text-gray-500">{page}/{totalPages}</span>
