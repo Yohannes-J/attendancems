@@ -29,10 +29,12 @@ const PAGE_SIZE = 8;
 
 export default function StudentsPage() {
   const [students, setStudents] = useState<Student[]>([]);
+  const [deptCounts, setDeptCounts] = useState<Record<string, number>>({});
   const [schools, setSchools] = useState<School[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingList, setLoadingList] = useState(false);
 
   // View state: null = cards view, string = selected dept id
   const [selectedDept, setSelectedDept] = useState<string | null>(null);
@@ -55,13 +57,13 @@ export default function StudentsPage() {
   async function load() {
     setLoading(true);
     try {
-      const [sRes, schRes, dRes, cRes] = await Promise.all([
-        fetch("/api/students"),
+      const [countsRes, schRes, dRes, cRes] = await Promise.all([
+        fetch("/api/students/counts"),
         fetch("/api/schools"),
         fetch("/api/departments"),
         fetch("/api/courses"),
       ]);
-      if (sRes.ok) setStudents(await sRes.json());
+      if (countsRes.ok) setDeptCounts(await countsRes.json());
       if (schRes.ok) setSchools(await schRes.json());
       if (dRes.ok) setDepartments(await dRes.json());
       if (cRes.ok) setCourses(await cRes.json());
@@ -74,7 +76,25 @@ export default function StudentsPage() {
 
   useEffect(() => { load(); }, []);
 
-  // Reset page when search or dept changes
+  const [refreshKey, setRefreshKey] = useState(0);
+  function refreshStudents() { setRefreshKey((k) => k + 1); }
+
+  // Fetch students from the SERVER filtered by department + batch + section
+  // (no longer loads the whole student list at once)
+  useEffect(() => {
+    if (!selectedDept) { setStudents([]); return; }
+    setLoadingList(true);
+    const params = new URLSearchParams({ department: selectedDept });
+    if (batchFilter) params.set("batch", batchFilter);
+    if (sectionFilter) params.set("section", sectionFilter);
+
+    fetch(`/api/students?${params.toString()}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => { setStudents(data); setLoadingList(false); })
+      .catch(() => setLoadingList(false));
+  }, [selectedDept, batchFilter, sectionFilter, refreshKey]);
+
+  // Reset page when search or filters change
   useEffect(() => { setPage(1); }, [search, selectedDept, batchFilter, sectionFilter]);
 
   function getCourseIdsForDept(deptId: string): string[] {
@@ -136,33 +156,29 @@ export default function StudentsPage() {
     if (!res.ok) { setError((await res.json()).error ?? "Failed"); toast.error((await res.clone().json()).error ?? "Failed to save"); return; }
     toast.success(editing ? "Student updated" : "Student registered");
     setModalOpen(false);
-    load();
+    // Refresh both the counts (card numbers) and the student list
+    fetch("/api/students/counts").then((r) => r.ok && r.json()).then((d) => d && setDeptCounts(d));
+    refreshStudents();
   }
 
   async function handleDelete(id: string) {
     if (!confirm("Delete this student?")) return;
     const res = await fetch(`/api/students/${id}`, { method: "DELETE" });
-    if (res.ok) { toast.success("Student deleted"); load(); }
+    if (res.ok) {
+      toast.success("Student deleted");
+      fetch("/api/students/counts").then((r) => r.ok && r.json()).then((d) => d && setDeptCounts(d));
+      refreshStudents();
+    }
     else toast.error("Failed to delete");
   }
 
   // ── Derived data ──────────────────────────────────────────────
-  // Count students per department
-  const deptStudentCount = (deptId: string) =>
-    students.filter((s) => s.department?._id === deptId).length;
-
-  // Students in selected department, filtered by search, paginated
-  const deptStudents = selectedDept
-    ? students.filter((s) => s.department?._id === selectedDept)
-    : students;
-
-  const searchFiltered = deptStudents.filter((s) =>
+  // Students in selected department, filtered by search + batch + section, paginated
+  const searchFiltered = students.filter((s) =>
     (!search ||
       s.name.toLowerCase().includes(search.toLowerCase()) ||
       s.studentId.toLowerCase().includes(search.toLowerCase()) ||
-      s.email.toLowerCase().includes(search.toLowerCase())) &&
-    (!batchFilter || s.batch === batchFilter) &&
-    (!sectionFilter || s.section === sectionFilter)
+      s.email.toLowerCase().includes(search.toLowerCase()))
   );
 
   const totalPages = Math.max(1, Math.ceil(searchFiltered.length / PAGE_SIZE));
@@ -173,7 +189,7 @@ export default function StudentsPage() {
     ? departments.filter((d) => d.school?._id === form.school)
     : departments;
 
-  // Dept cards: only show depts that have at least 1 student (or all if admin wants)
+  // All departments for the cards view
   const deptCards = departments;
 
   return (
@@ -207,7 +223,7 @@ export default function StudentsPage() {
           ) : (
             <>
               <h1 className="text-2xl font-bold text-gray-900">Students</h1>
-              <p className="text-sm text-gray-500 mt-0.5">{students.length} registered students across {deptCards.length} departments</p>
+              <p className="text-sm text-gray-500 mt-0.5">{Object.values(deptCounts).reduce((a, b) => a + b, 0)} registered students across {deptCards.length} departments</p>
             </>
           )}
         </div>
@@ -230,7 +246,7 @@ export default function StudentsPage() {
           {deptCards.length === 0 ? (
             <p className="text-gray-400 col-span-4 text-center py-16">No departments yet. Add departments first.</p>
           ) : deptCards.map((dept) => {
-            const count = deptStudentCount(dept._id);
+            const count = deptCounts[dept._id] ?? 0;
             return (
               <button
                 key={dept._id}
@@ -288,9 +304,15 @@ export default function StudentsPage() {
             </select>
           </div>
 
-          {paginated.length === 0 ? (
+          {loadingList ? (
+            <div className="text-center py-16 text-gray-400">Loading students…</div>
+          ) : paginated.length === 0 ? (
             <div className="text-center py-16 text-gray-400">
-              {search ? "No students match your search." : "No students in this department yet."}
+              {search
+                ? "No students match your search."
+                : batchFilter || sectionFilter
+                ? `No students in ${batchFilter ? batchFilter : ""}${batchFilter && sectionFilter ? " · " : ""}${sectionFilter ? `Section ${sectionFilter}` : ""}.`
+                : "No students in this department yet."}
             </div>
           ) : (
             <>

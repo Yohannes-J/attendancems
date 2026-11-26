@@ -104,6 +104,7 @@ export default function AttendanceGrid({
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [batchFilter, setBatchFilter] = useState<string>("");
   const [sectionFilter, setSectionFilter] = useState<string>("");
 
   const daysInMonth = getDaysInMonth(month, year);
@@ -140,7 +141,8 @@ export default function AttendanceGrid({
     const attendanceData: AttendanceRecord[] = await aRes.json();
 
     setStudents(studentData);
-    setSectionFilter(""); // reset filter when course changes
+    setBatchFilter(""); // reset filters when course changes
+    setSectionFilter("");
 
     const map: AttendanceMap = {};
     for (const s of studentData) {
@@ -159,15 +161,20 @@ export default function AttendanceGrid({
 
   useEffect(() => { loadStudentsAndAttendance(); }, [loadStudentsAndAttendance]);
 
-  // Distinct sections available for the loaded students
+  // Distinct batches / sections available for the loaded students
+  const availableBatches = Array.from(
+    new Set(students.map((s) => s.batch).filter(Boolean))
+  ).sort() as string[];
   const availableSections = Array.from(
     new Set(students.map((s) => s.section).filter(Boolean))
   ).sort() as string[];
 
-  // Students after section filter (UI only — save always includes everyone)
-  const visibleStudents = sectionFilter
-    ? students.filter((s) => s.section === sectionFilter)
-    : students;
+  // Students after batch + section filter
+  const visibleStudents = students.filter(
+    (s) => (!batchFilter || s.batch === batchFilter) && (!sectionFilter || s.section === sectionFilter)
+  );
+
+  const isFiltered = Boolean(batchFilter || sectionFilter);
 
   function toggle(studentId: string, day: number) {
     if (!canTick(day)) return; // guard
@@ -205,8 +212,8 @@ export default function AttendanceGrid({
     if (!selectedCourseId) return;
     setSaving(true);
 
-    // Save records for all students (section filter is a viewing aid only)
-    const records = students.flatMap((s) =>
+    // Save records for visible students only (respects batch/section filter)
+    const records = visibleStudents.flatMap((s) =>
       classDaysSoFar.map((d) => {
         const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
         return {
@@ -343,8 +350,23 @@ export default function AttendanceGrid({
           </select>
         </div>
 
-        {/* Section filter — only shown when more than 1 section is enrolled */}
-        {availableSections.length > 1 && (
+        {/* Year (batch) + Section filters — only shown when the course mixes batches/sections */}
+        {availableBatches.length > 0 && (
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1">Year</label>
+            <select
+              value={batchFilter}
+              onChange={(e) => setBatchFilter(e.target.value)}
+              className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="">All Years</option>
+              {availableBatches.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {availableSections.length > 0 && (
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">Section</label>
             <select
@@ -375,9 +397,21 @@ export default function AttendanceGrid({
             </div>
           )}
           <div className="flex flex-wrap gap-3 ml-auto text-xs text-gray-500">
+            {batchFilter && (
+              <span className="bg-blue-50 text-blue-600 px-3 py-1 rounded-full font-medium flex items-center gap-1">
+                {batchFilter}
+                <button onClick={() => setBatchFilter("")} className="ml-0.5 hover:text-blue-900">×</button>
+              </span>
+            )}
             {sectionFilter && (
-              <span className="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full font-medium">
-                Section {sectionFilter} · {visibleStudents.length} students
+              <span className="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full font-medium flex items-center gap-1">
+                Section {sectionFilter}
+                <button onClick={() => setSectionFilter("")} className="ml-0.5 hover:text-indigo-900">×</button>
+              </span>
+            )}
+            {isFiltered && (
+              <span className="bg-gray-50 text-gray-500 px-3 py-1 rounded-full">
+                <strong className="text-gray-700">{visibleStudents.length}</strong> of {students.length} students
               </span>
             )}
             <span className="bg-gray-100 px-3 py-1 rounded-full">
@@ -612,7 +646,9 @@ export default function AttendanceGrid({
               <strong className="text-gray-300">✗</strong> saved absent
             </span>
             <span className="ml-auto text-gray-400">
-              {visibleStudents.length} students{sectionFilter ? ` (Section ${sectionFilter})` : ` (${students.length} total)`}
+              {isFiltered
+                ? `${visibleStudents.length} shown (${students.length} total)`
+                : `${students.length} students`}
               {" "}· {classDaysSoFar.length} elapsed class days · {totalClassDays} total this month
             </span>
           </div>
