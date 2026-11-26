@@ -44,9 +44,10 @@ export async function POST(req: NextRequest) {
   await connectDB();
   const body = await req.json();
 
-  const existing = await Student.findOne({
-    $or: [{ studentId: body.studentId }, { email: body.email }],
-  });
+  // Email is optional — only check duplicates for fields that were provided
+  const orConditions: Record<string, string>[] = [{ studentId: body.studentId }];
+  if (body.email) orConditions.push({ email: body.email });
+  const existing = await Student.findOne({ $or: orConditions });
   if (existing) {
     return NextResponse.json({ error: "Student ID or email already exists" }, { status: 400 });
   }
@@ -73,7 +74,10 @@ export async function POST(req: NextRequest) {
   const student = await Student.create({
     name: body.name,
     studentId: body.studentId,
-    email: body.email,
+    // Email is optional — leave the field unset when not provided
+    // (an old unique index on email may still exist in the DB, and multiple
+    // documents with the SAME stored value would violate it)
+    email: body.email || undefined,
     phone: body.phone || undefined,
     block: body.block || undefined,
     dormNumber: body.dormNumber || undefined,

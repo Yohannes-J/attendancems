@@ -22,7 +22,7 @@ const StudentSchema = new Schema<IStudent>(
   {
     name: { type: String, required: true, trim: true },
     studentId: { type: String, required: true, unique: true, trim: true },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    email: { type: String, lowercase: true, trim: true, default: "" },
     phone: { type: String, trim: true },
     block: { type: String, trim: true },
     dormNumber: { type: String, trim: true },

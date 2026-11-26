@@ -25,7 +25,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   await connectDB();
   const body = await req.json();
   // Convert empty optional strings to undefined so they clear the field
-  for (const key of ["phone", "block", "dormNumber", "batch", "section"]) {
+  for (const key of ["phone", "block", "dormNumber", "batch", "section", "email"]) {
     if (body[key] === "") body[key] = undefined;
   }
   const student = await Student.findByIdAndUpdate(id, body, { new: true });

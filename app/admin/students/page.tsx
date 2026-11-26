@@ -11,7 +11,7 @@ interface Student {
   _id: string;
   name: string;
   studentId: string;
-  email: string;
+  email?: string;
   phone?: string;
   block?: string;
   dormNumber?: string;
@@ -123,7 +123,7 @@ export default function StudentsPage() {
   function openEdit(s: Student) {
     setEditing(s);
     setForm({
-      name: s.name, studentId: s.studentId, email: s.email,
+      name: s.name, studentId: s.studentId, email: s.email ?? "",
       phone: s.phone ?? "", block: s.block ?? "", dormNumber: s.dormNumber ?? "",
       batch: s.batch ?? "", section: s.section ?? "",
       school: s.school?._id ?? "", department: s.department?._id ?? "",
@@ -178,7 +178,7 @@ export default function StudentsPage() {
     (!search ||
       s.name.toLowerCase().includes(search.toLowerCase()) ||
       s.studentId.toLowerCase().includes(search.toLowerCase()) ||
-      s.email.toLowerCase().includes(search.toLowerCase()))
+      (s.email ?? "").toLowerCase().includes(search.toLowerCase()))
   );
 
   const totalPages = Math.max(1, Math.ceil(searchFiltered.length / PAGE_SIZE));
@@ -337,7 +337,7 @@ export default function StudentsPage() {
                       <tr key={s._id} className="hover:bg-gray-50 transition-colors">
                         <td className="px-6 py-3"><span className="bg-gray-100 text-gray-700 text-xs font-mono px-2 py-0.5 rounded">{s.studentId}</span></td>
                         <td className="px-6 py-3 font-medium text-gray-900">{s.name}</td>
-                        <td className="px-6 py-3 text-gray-500">{s.email}</td>
+                        <td className="px-6 py-3 text-gray-500">{s.email || "—"}</td>
                         <td className="px-6 py-3 text-gray-500">{s.phone ?? "—"}</td>
                         <td className="px-6 py-3">
                           {s.batch
@@ -384,7 +384,7 @@ export default function StudentsPage() {
                           <span className="bg-gray-100 text-gray-700 text-xs font-mono px-2 py-0.5 rounded">{s.studentId}</span>
                           <p className="font-semibold text-gray-900 text-sm">{s.name}</p>
                         </div>
-                        <p className="text-xs text-gray-500 truncate">{s.email}</p>
+                        {s.email && <p className="text-xs text-gray-500 truncate">{s.email}</p>}
                         <div className="flex gap-3 mt-1 text-xs text-gray-400">
                           {s.phone && <span>📞 {s.phone}</span>}
                           {s.batch && <span className="bg-blue-50 text-blue-600 px-1.5 rounded font-medium">{s.batch}</span>}
@@ -437,8 +437,8 @@ export default function StudentsPage() {
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email *</label>
-            <input required type="email" value={form.email}
+            <label className="block text-sm font-medium text-gray-700 mb-1">Email <span className="text-gray-400 font-normal">(optional)</span></label>
+            <input type="email" value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
               className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               placeholder="john@student.com" />
