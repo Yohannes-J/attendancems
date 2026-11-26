@@ -29,23 +29,23 @@ function SidebarContent({ role, userName, nav, onClose }: { role: string; userNa
   const base = role === "admin" ? "/admin" : "/teacher";
 
   return (
-    <div className="flex flex-col h-full bg-indigo-900">
+    <div className="flex flex-col h-full bg-green-900">
       {/* Logo */}
-      <div className="px-6 py-5 border-b border-indigo-800 flex items-center justify-between">
+      <div className="px-6 py-5 border-b border-green-800 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-indigo-400 rounded-lg flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 bg-green-400 rounded-lg flex items-center justify-center shrink-0">
             <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l9-5-9-5-9 5 9 5zm0 0v6" />
             </svg>
           </div>
           <div>
             <p className="text-white font-semibold text-sm leading-tight">Attendance</p>
-            <p className="text-indigo-300 text-xs">Management System</p>
+            <p className="text-green-300 text-xs">Management System</p>
           </div>
         </div>
         {/* Close button — mobile only */}
         {onClose && (
-          <button onClick={onClose} className="text-indigo-300 hover:text-white lg:hidden">
+          <button onClick={onClose} className="text-green-300 hover:text-white lg:hidden">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -60,7 +60,7 @@ function SidebarContent({ role, userName, nav, onClose }: { role: string; userNa
           return (
             <Link key={item.href} href={item.href} onClick={onClose}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                active ? "bg-indigo-700 text-white" : "text-indigo-200 hover:bg-indigo-800 hover:text-white"
+                active ? "bg-green-700 text-white" : "text-green-200 hover:bg-green-800 hover:text-white"
               }`}>
               {item.icon}{item.label}
             </Link>
@@ -69,18 +69,18 @@ function SidebarContent({ role, userName, nav, onClose }: { role: string; userNa
       </nav>
 
       {/* User */}
-      <div className="px-4 py-4 border-t border-indigo-800">
+      <div className="px-4 py-4 border-t border-green-800">
         <div className="flex items-center gap-3 mb-3">
-          <div className="w-8 h-8 bg-indigo-500 rounded-full flex items-center justify-center text-white text-sm font-semibold shrink-0">
+          <div className="w-8 h-8 bg-green-500 rounded-full flex items-center justify-center text-white text-sm font-semibold shrink-0">
             {userName.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-white text-sm font-medium truncate">{userName}</p>
-            <p className="text-indigo-300 text-xs capitalize">{role}</p>
+            <p className="text-green-300 text-xs capitalize">{role}</p>
           </div>
         </div>
         <button onClick={() => signOut({ callbackUrl: "/login" })}
-          className="w-full flex items-center gap-2 px-3 py-2 text-indigo-300 hover:text-white hover:bg-indigo-800 rounded-lg text-sm transition-colors">
+          className="w-full flex items-center gap-2 px-3 py-2 text-green-300 hover:text-white hover:bg-green-800 rounded-lg text-sm transition-colors">
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
           </svg>
@@ -113,16 +113,16 @@ export default function Sidebar({ role, userName }: SidebarProps) {
       </aside>
 
       {/* ── Mobile top bar ── */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-indigo-900 px-4 py-3 flex items-center justify-between shadow-lg">
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-green-900 px-4 py-3 flex items-center justify-between shadow-lg">
         <div className="flex items-center gap-3">
-          <div className="w-7 h-7 bg-indigo-400 rounded-lg flex items-center justify-center">
+          <div className="w-7 h-7 bg-green-400 rounded-lg flex items-center justify-center">
             <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l9-5-9-5-9 5 9 5zm0 0v6" />
             </svg>
           </div>
           <p className="text-white font-semibold text-sm">Attendance System</p>
         </div>
-        <button onClick={() => setOpen(true)} className="text-indigo-200 hover:text-white p-1">
+        <button onClick={() => setOpen(true)} className="text-green-200 hover:text-white p-1">
           <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
           </svg>
