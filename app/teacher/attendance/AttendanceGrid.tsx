@@ -124,8 +124,15 @@ export default function AttendanceGrid({
     return diffFromToday(day, month, year, today) < 0;
   }
 
-  // Class days that are tickable (past + today) — used for % calculation
-  const classDaysSoFar = days.filter((d) => canTick(d));
+  function isPastOrToday(day: number): boolean {
+    return diffFromToday(day, month, year, today) >= 0;
+  }
+
+  // All class days that have already happened (today included) — for the
+  // present count and attendance % shown in the summary columns.
+  const classDaysSoFar = days.filter(
+    (d) => isClassDay(d, month, year, scheduledWeekdays) && isPastOrToday(d)
+  );
   const totalClassDays = days.filter((d) => isClassDay(d, month, year, scheduledWeekdays)).length;
 
   const loadStudentsAndAttendance = useCallback(async () => {
@@ -198,11 +205,12 @@ export default function AttendanceGrid({
     setSaved(false);
   }
 
-  // Mark all tickable class days for one student
+  // Mark all EDITABLE class days for one student (today/yesterday only)
   function markAllStudent(studentId: string, value: boolean) {
+    const editableDays = classDaysSoFar.filter((d) => canTick(d));
     setAttendance((prev) => {
       const dayMap: Record<number, boolean> = { ...(prev[studentId] ?? {}) };
-      for (const d of classDaysSoFar) dayMap[d] = value;
+      for (const d of editableDays) dayMap[d] = value;
       return { ...prev, [studentId]: dayMap };
     });
     setSaved(false);
@@ -212,9 +220,10 @@ export default function AttendanceGrid({
     if (!selectedCourseId) return;
     setSaving(true);
 
-    // Save records for visible students only (respects batch/section filter)
+    // Save records for visible students only — only tickable days (today/yesterday)
+    const editableDays = classDaysSoFar.filter((d) => canTick(d));
     const records = visibleStudents.flatMap((s) =>
-      classDaysSoFar.map((d) => {
+      editableDays.map((d) => {
         const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
         return {
           student: s._id,
