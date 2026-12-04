@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import type { TodayParts } from "@/lib/today";
@@ -106,6 +106,134 @@ export default function AttendanceGrid({
   const [saved, setSaved] = useState(false);
   const [batchFilter, setBatchFilter] = useState<string>("");
   const [sectionFilter, setSectionFilter] = useState<string>("");
+
+  // ── Quick Mark mode ───────────────────────────────────────────────────────
+  // mode: "absent"  → teacher marks the absent minority; rest are auto-present
+  // mode: "present" → teacher marks the present minority; rest are auto-absent
+  type QMMode = "absent" | "present";
+  const [qmOpen, setQmOpen] = useState(false);
+  const [qmMode, setQmMode] = useState<QMMode>("absent");
+  const [qmChecked, setQmChecked] = useState<Set<string>>(new Set());  // the minority
+  const [qmTimer, setQmTimer] = useState<number | null>(null); // seconds remaining
+  const [qmDeadline, setQmDeadline] = useState<number | null>(null); // epoch ms
+  const qmTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Persist timer across refreshes via localStorage
+  const qmKey = `qm_${selectedCourseId}_${today.year}_${today.month}_${today.day}`;
+
+  // Restore a pending timer when the page loads or course changes
+  useEffect(() => {
+    const stored = localStorage.getItem(qmKey);
+    if (stored) {
+      try {
+        const { deadline, mode } = JSON.parse(stored) as { deadline: number; mode: QMMode };
+        const remaining = Math.round((deadline - Date.now()) / 1000);
+        if (remaining > 0) {
+          setQmDeadline(deadline);
+          setQmTimer(remaining);
+          setQmMode(mode);
+        } else {
+          localStorage.removeItem(qmKey);
+        }
+      } catch { localStorage.removeItem(qmKey); }
+    }
+    return () => { if (qmTimerRef.current) clearInterval(qmTimerRef.current); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCourseId, today.day]);
+
+  // Tick the countdown every second
+  useEffect(() => {
+    if (qmDeadline === null) return;
+    if (qmTimerRef.current) clearInterval(qmTimerRef.current);
+    qmTimerRef.current = setInterval(() => {
+      const remaining = Math.round((qmDeadline - Date.now()) / 1000);
+      if (remaining <= 0) {
+        clearInterval(qmTimerRef.current!);
+        setQmTimer(0);
+      } else {
+        setQmTimer(remaining);
+      }
+    }, 1000);
+    return () => { if (qmTimerRef.current) clearInterval(qmTimerRef.current); };
+  }, [qmDeadline]);
+
+  // When timer hits zero, auto-apply and save
+  useEffect(() => {
+    if (qmTimer === 0 && qmDeadline !== null) {
+      applyQuickMark(true);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qmTimer]);
+
+  function formatCountdown(secs: number): string {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const s = secs % 60;
+    return h > 0
+      ? `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`
+      : `${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+  }
+
+  function startQuickMark() {
+    setQmChecked(new Set());
+    setQmOpen(true);
+  }
+
+  function cancelQuickMark() {
+    setQmOpen(false);
+    setQmChecked(new Set());
+    if (qmTimerRef.current) clearInterval(qmTimerRef.current);
+    setQmDeadline(null);
+    setQmTimer(null);
+    localStorage.removeItem(qmKey);
+  }
+
+  function beginCountdown() {
+    // 3 hrs when majority=present (marking absents), 5 hrs when majority=absent (marking presents)
+    const hours = qmMode === "absent" ? 3 : 5;
+    const deadline = Date.now() + hours * 60 * 60 * 1000;
+    setQmDeadline(deadline);
+    setQmTimer(hours * 3600);
+    localStorage.setItem(qmKey, JSON.stringify({ deadline, mode: qmMode }));
+    setQmOpen(false);
+    toast.success(
+      `Quick Mark active. ${hours}h countdown started — remaining students will be auto-${qmMode === "absent" ? "marked present" : "marked absent"}.`
+    );
+  }
+
+  async function applyQuickMark(auto = false) {
+    if (qmTimerRef.current) clearInterval(qmTimerRef.current);
+    setQmDeadline(null);
+    setQmTimer(null);
+    localStorage.removeItem(qmKey);
+
+    // Build the attendance map: minority stays as marked, majority gets the opposite
+    const today_d = isTodayFn(today.day, month, year, today) ? today.day : null;
+    if (!today_d) { toast.error("No editable day today"); return; }
+
+    setAttendance((prev) => {
+      const next = { ...prev };
+      for (const s of visibleStudents) {
+        const isMinority = qmChecked.has(s._id);
+        const val = qmMode === "absent"
+          ? !isMinority   // minority=absent, majority=present
+          : isMinority;   // minority=present, majority=absent
+        next[s._id] = { ...(next[s._id] ?? {}), [today_d]: val };
+      }
+      return next;
+    });
+
+    setSaved(false);
+    if (auto) {
+      // Auto-save after a short wait for state to settle
+      setTimeout(async () => {
+        await saveAttendance();
+        toast.success("Quick Mark auto-saved!");
+      }, 300);
+    } else {
+      toast.success("Quick Mark applied — click Save Attendance to save.");
+    }
+  }
 
   const daysInMonth = getDaysInMonth(month, year);
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
@@ -347,6 +475,7 @@ export default function AttendanceGrid({
   }
 
   return (
+    <>
     <div className="p-3 md:p-6">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
@@ -359,7 +488,30 @@ export default function AttendanceGrid({
             </p>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {/* Quick Mark countdown banner */}
+          {qmTimer !== null && qmTimer > 0 && (
+            <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-lg text-xs font-medium">
+              <span>⏱ Auto-{qmMode === "absent" ? "present" : "absent"} in {formatCountdown(qmTimer)}</span>
+              <button
+                onClick={() => applyQuickMark(false)}
+                className="bg-amber-200 hover:bg-amber-300 text-amber-900 px-2 py-0.5 rounded text-xs font-semibold transition-colors"
+              >
+                Apply Now
+              </button>
+              <button onClick={cancelQuickMark} className="text-amber-500 hover:text-amber-800 ml-1 text-sm leading-none">×</button>
+            </div>
+          )}
+          <button
+            onClick={startQuickMark}
+            disabled={students.length === 0 || qmTimer !== null}
+            className="px-4 py-2 rounded-lg text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50 transition-colors flex items-center gap-2"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            Quick Mark
+          </button>
           <button
             onClick={exportExcel}
             disabled={students.length === 0}
@@ -728,5 +880,149 @@ export default function AttendanceGrid({
         </div>
       )}
     </div>
+
+    {/* ── Quick Mark modal ───────────────────────────────────────────────── */}
+    {qmOpen && (
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm">
+        <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-lg sm:mx-4 max-h-[90vh] flex flex-col">
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b">
+              <div>
+                <h2 className="text-lg font-semibold text-gray-900">⚡ Quick Mark</h2>
+                <p className="text-xs text-gray-500 mt-0.5">Mark only the minority — the rest are auto-filled.</p>
+              </div>
+              <button onClick={() => setQmOpen(false)} className="text-gray-400 hover:text-gray-600">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Mode selector */}
+            <div className="px-6 py-4 border-b">
+              <p className="text-sm font-medium text-gray-700 mb-3">Most students are…</p>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => setQmMode("absent")}
+                  className={`flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-colors ${
+                    qmMode === "absent"
+                      ? "border-green-500 bg-green-50"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <span className="text-2xl">✅</span>
+                  <span className="font-semibold text-sm text-gray-800">Present</span>
+                  <span className="text-xs text-gray-500 text-center">I&apos;ll mark the absent ones below — rest auto-present after 3 hours</span>
+                </button>
+                <button
+                  onClick={() => setQmMode("present")}
+                  className={`flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-colors ${
+                    qmMode === "present"
+                      ? "border-red-400 bg-red-50"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <span className="text-2xl">❌</span>
+                  <span className="font-semibold text-sm text-gray-800">Absent</span>
+                  <span className="text-xs text-gray-500 text-center">I&apos;ll mark the present ones below — rest auto-absent after 5 hours</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Student checklist */}
+            <div className="flex-1 overflow-y-auto px-6 py-3">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-medium text-gray-600">
+                  Tick the {qmMode === "absent" ? "absent" : "present"} students ({qmChecked.size} selected):
+                </p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setQmChecked(new Set(visibleStudents.map((s) => s._id)))}
+                    className="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                  >
+                    All
+                  </button>
+                  <button
+                    onClick={() => setQmChecked(new Set())}
+                    className="text-xs text-gray-500 hover:text-gray-700 font-medium"
+                  >
+                    None
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-1">
+                {visibleStudents.map((s) => (
+                  <label
+                    key={s._id}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
+                      qmChecked.has(s._id)
+                        ? qmMode === "absent"
+                          ? "bg-red-50 border border-red-200"
+                          : "bg-green-50 border border-green-200"
+                        : "hover:bg-gray-50 border border-transparent"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={qmChecked.has(s._id)}
+                      onChange={() => setQmChecked((prev) => {
+                        const next = new Set(prev);
+                        next.has(s._id) ? next.delete(s._id) : next.add(s._id);
+                        return next;
+                      })}
+                      className={`w-4 h-4 rounded cursor-pointer ${
+                        qmMode === "absent" ? "accent-red-500" : "accent-green-500"
+                      }`}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-900 leading-tight truncate">{s.name}</p>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <span className="text-xs text-gray-400">{s.studentId}</span>
+                        {s.batch && <span className="bg-blue-50 text-blue-600 text-xs px-1 rounded">{s.batch}</span>}
+                        {s.section && <span className="bg-purple-50 text-purple-600 text-xs px-1 rounded">Sec {s.section}</span>}
+                      </div>
+                    </div>
+                    {qmChecked.has(s._id) && (
+                      <span className={`text-xs font-semibold shrink-0 ${qmMode === "absent" ? "text-red-500" : "text-green-600"}`}>
+                        {qmMode === "absent" ? "Absent" : "Present"}
+                      </span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Summary + actions */}
+            <div className="px-6 py-4 border-t bg-gray-50 rounded-b-2xl">
+              <div className="flex items-center gap-2 mb-3 text-sm text-gray-600 flex-wrap">
+                <span className={`font-semibold ${qmMode === "absent" ? "text-red-500" : "text-green-600"}`}>
+                  {qmChecked.size} {qmMode === "absent" ? "absent" : "present"}
+                </span>
+                <span className="text-gray-400">·</span>
+                <span className={`font-semibold ${qmMode === "absent" ? "text-green-600" : "text-red-500"}`}>
+                  {visibleStudents.length - qmChecked.size} {qmMode === "absent" ? "auto-present" : "auto-absent"}
+                </span>
+                <span className="text-gray-400">·</span>
+                <span className="text-gray-500">{visibleStudents.length} total</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => { applyQuickMark(false); setQmOpen(false); }}
+                  className="px-4 py-2.5 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors"
+                >
+                  Apply Now
+                </button>
+                <button
+                  onClick={beginCountdown}
+                  className="px-4 py-2.5 rounded-lg bg-amber-500 text-white text-sm font-semibold hover:bg-amber-600 transition-colors"
+                >
+                  Start {qmMode === "absent" ? "3h" : "5h"} Timer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
