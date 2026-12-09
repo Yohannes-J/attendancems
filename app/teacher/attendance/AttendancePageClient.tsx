@@ -10,6 +10,8 @@ interface CourseInfo {
   code: string;
   schedule: { day: string; time: string }[];
   department: { _id: string; name: string; school?: { _id: string; name: string } } | null;
+  isClosed?: boolean;
+  closedAt?: string | null;
 }
 
 export default function AttendancePageClient({

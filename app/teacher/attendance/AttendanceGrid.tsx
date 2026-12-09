@@ -888,8 +888,8 @@ export default function AttendanceGrid({
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">⚡ Quick Mark</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Mark only the minority — the rest are auto-filled.</p>
+                <h2 className="text-lg font-semibold text-gray-900"> Quick Mark</h2>
+                <p className="text-xs text-gray-500 mt-0.5">Mark only the minority, the rest are auto-filled.</p>
               </div>
               <button onClick={() => setQmOpen(false)} className="text-gray-400 hover:text-gray-600">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -912,7 +912,7 @@ export default function AttendanceGrid({
                 >
                   <span className="text-2xl">✅</span>
                   <span className="font-semibold text-sm text-gray-800">Present</span>
-                  <span className="text-xs text-gray-500 text-center">I&apos;ll mark the absent ones below — rest auto-present after 3 hours</span>
+                  <span className="text-xs text-gray-500 text-center">I&apos;ll mark the absent ones below,rest auto-present after 3 hours</span>
                 </button>
                 <button
                   onClick={() => setQmMode("present")}
@@ -924,7 +924,7 @@ export default function AttendanceGrid({
                 >
                   <span className="text-2xl">❌</span>
                   <span className="font-semibold text-sm text-gray-800">Absent</span>
-                  <span className="text-xs text-gray-500 text-center">I&apos;ll mark the present ones below — rest auto-absent after 5 hours</span>
+                  <span className="text-xs text-gray-500 text-center">I&apos;ll mark the present ones below, rest auto-absent after 5 hours</span>
                 </button>
               </div>
             </div>
@@ -1012,12 +1012,13 @@ export default function AttendanceGrid({
                 >
                   Apply Now
                 </button>
-                <button
+               {/*  <button
                   onClick={beginCountdown}
                   className="px-4 py-2.5 rounded-lg bg-amber-500 text-white text-sm font-semibold hover:bg-amber-600 transition-colors"
                 >
                   Start {qmMode === "absent" ? "3h" : "5h"} Timer
                 </button>
+                */}
               </div>
             </div>
           </div>

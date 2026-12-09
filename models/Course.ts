@@ -7,6 +7,8 @@ export interface ICourse extends Document {
   semester: Types.ObjectId | null;
   teacher: Types.ObjectId | null;
   schedule: { day: string; time: string }[];
+  isClosed: boolean;
+  closedAt: Date | null;
   createdAt: Date;
 }
 
@@ -23,6 +25,8 @@ const CourseSchema = new Schema<ICourse>(
         time: { type: String, required: true },
       },
     ],
+    isClosed: { type: Boolean, default: false },
+    closedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
