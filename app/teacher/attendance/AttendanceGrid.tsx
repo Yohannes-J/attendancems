@@ -11,6 +11,8 @@ interface CourseInfo {
   code: string;
   schedule: { day: string; time: string }[];
   department: { _id: string; name: string; school?: { _id: string; name: string } } | null;
+  isClosed?: boolean;
+  closedAt?: string | null;
 }
 
 interface Student {
@@ -106,6 +108,24 @@ export default function AttendanceGrid({
   const [saved, setSaved] = useState(false);
   const [batchFilter, setBatchFilter] = useState<string>("");
   const [sectionFilter, setSectionFilter] = useState<string>("");
+
+  // isClosed follows the selectedCourse prop but can be toggled locally
+  const [isClosed, setIsClosed] = useState(Boolean(selectedCourse?.isClosed));
+  useEffect(() => {
+    setIsClosed(Boolean(selectedCourse?.isClosed));
+  }, [selectedCourse]);
+
+  async function toggleClose() {
+    const closing = !isClosed;
+    const res = await fetch(`/api/courses/${selectedCourseId}/close`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ close: closing }),
+    });
+    if (!res.ok) { toast.error("Failed to update course status"); return; }
+    setIsClosed(closing);
+    toast.success(closing ? "Attendance closed for this course" : "Attendance reopened");
+  }
 
   // ── Quick Mark mode ───────────────────────────────────────────────────────
   // mode: "absent"  → teacher marks the absent minority; rest are auto-present
@@ -402,52 +422,92 @@ export default function AttendanceGrid({
   // ── Excel export ──────────────────────────────────────────────
   async function exportExcel() {
     const XLSX = await import("xlsx");
-    const dayLabels = days.map((d) => `${d} ${dayLabel(d)}`);
 
-    // Meta rows at the top of the sheet
+    // Only actual past class days (no future, no non-class days)
+    const classDaysInMonth = days.filter(
+      (d) => isClassDay(d, month, year, scheduledWeekdays) && !isFuture(d)
+    );
+    const dayLabels = classDaysInMonth.map((d) => `${d}-${dayLabel(d)}`);
+
+    // ── Meta header rows ──
     const rows: (string | number)[][] = [];
-    rows.push([`${selectedCourse?.name ?? "Course"} (${selectedCourse?.code ?? ""})`]);
-    rows.push([`${MONTHS[month - 1]} ${year}`]);
-    if (batchFilter || sectionFilter) {
-      rows.push([`Filtered: ${batchFilter ? batchFilter : ""}${batchFilter && sectionFilter ? " · " : ""}${sectionFilter ? `Section ${sectionFilter}` : ""}`]);
+    rows.push(["Attendance Report"]);
+    rows.push(["Department", selectedCourse?.department?.name ?? ""]);
+    if (selectedCourse?.department?.school) {
+      rows.push(["School", selectedCourse.department.school.name]);
     }
-    rows.push(["Exported", `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`]);
-    rows.push([]);
+    rows.push(["Course", `${selectedCourse?.name ?? ""} (${selectedCourse?.code ?? ""})`]);
+    rows.push(["Month", `${MONTHS[month - 1]} ${year}`]);
+    if (batchFilter) rows.push(["Year", batchFilter]);
+    if (sectionFilter) rows.push(["Section", `Section ${sectionFilter}`]);
+    rows.push([
+      "Exported on",
+      `${today.year}-${String(today.month).padStart(2, "0")}-${String(today.day).padStart(2, "0")}`,
+    ]);
+    rows.push([
+      "Class Days (elapsed / total)",
+      `${classDaysSoFar.length} / ${totalClassDays}`,
+    ]);
+    rows.push([]); // blank spacer
 
-    // Header
-    rows.push(["No.", "Student Name", "Student ID", "Year", "Section", ...dayLabels, "Present", "Attendance %"]);
+    // ── Column headers ──
+    rows.push([
+      "No.", "Student Name", "Student ID", "Year", "Section",
+      ...dayLabels,
+      "Present", "Absent", "Attendance %",
+    ]);
 
-    // One row per (visible) student
+    // ── One row per visible student ──
     visibleStudents.forEach((s, i) => {
       const cells: (string | number)[] = [
-        i + 1,
-        s.name,
-        s.studentId,
-        s.batch ?? "",
-        s.section ?? "",
+        i + 1, s.name, s.studentId, s.batch ?? "", s.section ?? "",
       ];
-      for (const d of days) {
-        const classDay = isClassDay(d, month, year, scheduledWeekdays);
-        if (!classDay) {
-          cells.push("-");
-        } else if (isFuture(d)) {
-          cells.push("");
-        } else if (canTick(d)) {
-          cells.push(attendance[s._id]?.[d] ? "P" : "A");
-        } else {
-          // Locked past day — show saved value
-          cells.push(attendance[s._id]?.[d] ? "P" : "A");
-        }
+      for (const d of classDaysInMonth) {
+        cells.push(attendance[s._id]?.[d] ? "P" : "A");
       }
-      cells.push(presentCount(s._id));
+      const present = presentCount(s._id);
+      const total = classDaysSoFar.length;
+      cells.push(present);
+      cells.push(total - present);
       cells.push(`${attendancePct(s._id)}%`);
       rows.push(cells);
     });
 
+    // ── Overall summary row ──
+    rows.push([]);
+    const totalPresent = visibleStudents.reduce((sum, s) => sum + presentCount(s._id), 0);
+    const totalPossible = visibleStudents.length * classDaysSoFar.length;
+    const overallPct = totalPossible > 0
+      ? Math.round((totalPresent / totalPossible) * 100)
+      : 0;
+    rows.push([
+      "", "Overall", "", "", "",
+      ...classDaysInMonth.map(() => ""),
+      totalPresent, totalPossible - totalPresent, `${overallPct}%`,
+    ]);
+
     const ws = XLSX.utils.aoa_to_sheet(rows);
+
+    // Column widths
+    ws["!cols"] = [
+      { wch: 5 }, { wch: 24 }, { wch: 12 }, { wch: 10 }, { wch: 9 },
+      ...classDaysInMonth.map(() => ({ wch: 6 })),
+      { wch: 9 }, { wch: 9 }, { wch: 10 },
+    ];
+
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, `${MONTHS[month - 1]} ${year}`);
-    const fileName = `${selectedCourse?.code ?? "course"}_${MONTHS[month - 1]}_${year}${batchFilter ? `_${batchFilter.replace(" ", "")}` : ""}${sectionFilter ? `_sec${sectionFilter}` : ""}.xlsx`;
+    XLSX.utils.book_append_sheet(wb, ws, `${MONTHS[month - 1]} ${year}`.slice(0, 31));
+
+    const deptSlug = (selectedCourse?.department?.name ?? "").replace(/\s+/g, "_");
+    const fileName = [
+      deptSlug,
+      selectedCourse?.code ?? "course",
+      MONTHS[month - 1],
+      String(year),
+      batchFilter ? batchFilter.replace(/\s+/g, "") : "",
+      sectionFilter ? `sec${sectionFilter}` : "",
+    ].filter(Boolean).join("_") + ".xlsx";
+
     XLSX.writeFile(wb, fileName);
   }
 
@@ -504,7 +564,7 @@ export default function AttendanceGrid({
           )}
           <button
             onClick={startQuickMark}
-            disabled={students.length === 0 || qmTimer !== null}
+            disabled={students.length === 0 || qmTimer !== null || isClosed}
             className="px-4 py-2 rounded-lg text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-50 transition-colors flex items-center gap-2"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -523,8 +583,32 @@ export default function AttendanceGrid({
             Export Excel
           </button>
           <button
+            onClick={toggleClose}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 ${
+              isClosed
+                ? "bg-gray-200 text-gray-700 hover:bg-gray-300"
+                : "bg-red-600 text-white hover:bg-red-700"
+            }`}
+          >
+            {isClosed ? (
+              <>
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+                </svg>
+                Reopen
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+                Close Attendance
+              </>
+            )}
+          </button>
+          <button
             onClick={saveAttendance}
-            disabled={saving || students.length === 0}
+            disabled={saving || students.length === 0 || isClosed}
             className={`px-5 py-2 rounded-lg text-sm font-semibold transition-colors ${
               saved
                 ? "bg-green-600 text-white"
@@ -535,6 +619,19 @@ export default function AttendanceGrid({
           </button>
         </div>
       </div>
+
+      {/* Closed banner */}
+      {isClosed && (
+        <div className="mb-5 flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl px-5 py-3">
+          <svg className="w-5 h-5 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+          <div className="flex-1">
+            <p className="text-sm font-semibold text-red-700">Attendance is closed for this course</p>
+            <p className="text-xs text-red-500 mt-0.5">No new marks can be saved. Click &quot;Reopen&quot; to unlock.</p>
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 mb-6">
