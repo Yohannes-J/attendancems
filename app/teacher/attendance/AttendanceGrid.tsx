@@ -117,6 +117,12 @@ export default function AttendanceGrid({
 
   async function toggleClose() {
     const closing = !isClosed;
+    if (closing) {
+      const ok = window.confirm(
+        "Close attendance for this course?\n\nNo new marks can be saved until you reopen it. You can reopen at any time by clicking the button again."
+      );
+      if (!ok) return;
+    }
     const res = await fetch(`/api/courses/${selectedCourseId}/close`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -124,7 +130,7 @@ export default function AttendanceGrid({
     });
     if (!res.ok) { toast.error("Failed to update course status"); return; }
     setIsClosed(closing);
-    toast.success(closing ? "Attendance closed for this course" : "Attendance reopened");
+    toast.success(closing ? "Attendance closed — click the button again to reopen." : "Attendance reopened ✓");
   }
 
   // ── Quick Mark mode ───────────────────────────────────────────────────────
@@ -584,25 +590,28 @@ export default function AttendanceGrid({
           </button>
           <button
             onClick={toggleClose}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 ${
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 border-2 ${
               isClosed
-                ? "bg-gray-200 text-gray-700 hover:bg-gray-300"
-                : "bg-red-600 text-white hover:bg-red-700"
+                ? "border-orange-400 bg-orange-50 text-orange-700 hover:bg-orange-100"
+                : "border-red-500 bg-white text-red-600 hover:bg-red-50"
             }`}
+            title={isClosed ? "Click to reopen attendance" : "Click to close attendance"}
           >
             {isClosed ? (
               <>
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
-                </svg>
-                Reopen
-              </>
-            ) : (
-              <>
+                <span className="w-2 h-2 rounded-full bg-orange-400 inline-block" />
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                 </svg>
-                Close Attendance
+                Closed — Reopen
+              </>
+            ) : (
+              <>
+                <span className="w-2 h-2 rounded-full bg-green-400 inline-block" />
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+                </svg>
+                Active — Close
               </>
             )}
           </button>
@@ -620,16 +629,24 @@ export default function AttendanceGrid({
         </div>
       </div>
 
-      {/* Closed banner */}
+      {/* Closed / Active status banner */}
       {isClosed && (
-        <div className="mb-5 flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl px-5 py-3">
-          <svg className="w-5 h-5 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="mb-5 flex items-center gap-3 bg-orange-50 border border-orange-300 rounded-xl px-5 py-3">
+          <svg className="w-5 h-5 text-orange-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
           </svg>
-          <div className="flex-1">
-            <p className="text-sm font-semibold text-red-700">Attendance is closed for this course</p>
-            <p className="text-xs text-red-500 mt-0.5">No new marks can be saved. Click &quot;Reopen&quot; to unlock.</p>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-orange-800">Attendance is closed</p>
+            <p className="text-xs text-orange-600 mt-0.5">
+              Saving and marking are disabled. Click <strong>&quot;Closed — Reopen&quot;</strong> in the top-right to switch back to active.
+            </p>
           </div>
+          <button
+            onClick={toggleClose}
+            className="shrink-0 px-3 py-1.5 bg-orange-500 text-white text-xs font-semibold rounded-lg hover:bg-orange-600 transition-colors"
+          >
+            Reopen Now
+          </button>
         </div>
       )}
 
