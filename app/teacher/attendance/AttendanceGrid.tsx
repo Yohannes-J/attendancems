@@ -111,26 +111,41 @@ export default function AttendanceGrid({
 
   // isClosed follows the selectedCourse prop but can be toggled locally
   const [isClosed, setIsClosed] = useState(Boolean(selectedCourse?.isClosed));
+  const [confirmingClose, setConfirmingClose] = useState(false);
+
   useEffect(() => {
     setIsClosed(Boolean(selectedCourse?.isClosed));
+    setConfirmingClose(false);
   }, [selectedCourse]);
 
-  async function toggleClose() {
-    const closing = !isClosed;
-    if (closing) {
-      const ok = window.confirm(
-        "Close attendance for this course?\n\nNo new marks can be saved until you reopen it. You can reopen at any time by clicking the button again."
-      );
-      if (!ok) return;
-    }
+  async function doClose(closing: boolean) {
+    setConfirmingClose(false);
     const res = await fetch(`/api/courses/${selectedCourseId}/close`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ close: closing }),
     });
-    if (!res.ok) { toast.error("Failed to update course status"); return; }
+    if (!res.ok) {
+      let msg = "Failed to update course status";
+      try { const d = await res.json(); if (d?.error) msg = d.error; } catch { /* empty */ }
+      toast.error(msg);
+      return;
+    }
     setIsClosed(closing);
-    toast.success(closing ? "Attendance closed — click the button again to reopen." : "Attendance reopened ✓");
+    toast.success(
+      closing
+        ? "Attendance closed. Click the button again to reopen."
+        : "Attendance reopened ✓"
+    );
+  }
+
+  function toggleClose() {
+    if (!isClosed) {
+      // Show inline confirmation via toast instead of window.confirm
+      setConfirmingClose(true);
+    } else {
+      doClose(false); // reopen — no confirmation needed
+    }
   }
 
   // ── Quick Mark mode ───────────────────────────────────────────────────────
@@ -590,9 +605,12 @@ export default function AttendanceGrid({
           </button>
           <button
             onClick={toggleClose}
+            disabled={confirmingClose}
             className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2 border-2 ${
               isClosed
                 ? "border-orange-400 bg-orange-50 text-orange-700 hover:bg-orange-100"
+                : confirmingClose
+                ? "border-red-300 bg-red-50 text-red-400 opacity-60 cursor-not-allowed"
                 : "border-red-500 bg-white text-red-600 hover:bg-red-50"
             }`}
             title={isClosed ? "Click to reopen attendance" : "Click to close attendance"}
@@ -647,6 +665,35 @@ export default function AttendanceGrid({
           >
             Reopen Now
           </button>
+        </div>
+      )}
+
+      {/* Inline close-confirmation banner (replaces window.confirm) */}
+      {confirmingClose && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 bg-red-50 border border-red-300 rounded-xl px-5 py-3">
+          <svg className="w-5 h-5 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M12 3a9 9 0 110 18A9 9 0 0112 3z" />
+          </svg>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-red-800">Close attendance for this course?</p>
+            <p className="text-xs text-red-600 mt-0.5">
+              Saving and marking will be disabled. You can reopen at any time.
+            </p>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <button
+              onClick={() => setConfirmingClose(false)}
+              className="px-3 py-1.5 rounded-lg border border-gray-300 text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => doClose(true)}
+              className="px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition-colors"
+            >
+              Yes, Close
+            </button>
+          </div>
         </div>
       )}
 
