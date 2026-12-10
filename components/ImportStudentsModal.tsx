@@ -94,7 +94,7 @@ export default function ImportStudentsModal({
       const row: PreviewRow = { name: "", studentId: "", _rowNum: i + 2 };
       for (const [key, val] of Object.entries(raw)) {
         const field = normaliseHeader(key);
-        if (field) (row as Record<string, string>)[field] = String(val).trim();
+        if (field) (row as unknown as Record<string, string>)[field] = String(val).trim();
       }
       if (lockedDeptId) row.departmentId = lockedDeptId;
       if (!row.name) row._error = "Missing name";

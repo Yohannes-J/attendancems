@@ -154,7 +154,7 @@ export async function POST(req: NextRequest) {
         name: row.name.trim(),
         studentId: row.studentId.trim(),
         email: row.email?.trim() || undefined,
-        batch: row.batch?.trim() || undefined,
+        batch: (row.batch?.trim() || undefined) as "1st Year" | "2nd Year" | "3rd Year" | "4th Year" | "5th Year" | undefined,
         section: row.section?.trim() || undefined,
         school: resolved.schoolId ?? undefined,
         department: resolved.deptId,
