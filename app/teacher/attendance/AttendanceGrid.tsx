@@ -387,10 +387,38 @@ export default function AttendanceGrid({
 
   async function saveAttendance() {
     if (!selectedCourseId) return;
+
+    // Guard: must have at least one editable class day today/yesterday
+    const editableDays = classDaysSoFar.filter((d) => canTick(d));
+    if (editableDays.length === 0) {
+      toast.error("No editable class day today or yesterday. Attendance can only be saved for today and yesterday.");
+      return;
+    }
+
+    // Guard: at least one student must have been ticked (present)
+    const anyTicked = visibleStudents.some((s) =>
+      editableDays.some((d) => attendance[s._id]?.[d] === true)
+    );
+    if (!anyTicked) {
+      toast(
+        "No students are marked present. Tick at least one student before saving, or use the Quick Mark feature.",
+        {
+          icon: "⚠️",
+          style: {
+            background: "#fffbeb",
+            border: "1px solid #fbbf24",
+            color: "#92400e",
+            fontWeight: 500,
+          },
+          duration: 4000,
+        }
+      );
+      return;
+    }
+
     setSaving(true);
 
     // Save records for visible students only — only tickable days (today/yesterday)
-    const editableDays = classDaysSoFar.filter((d) => canTick(d));
     const records = visibleStudents.flatMap((s) =>
       editableDays.map((d) => {
         const dateStr = `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
