@@ -46,6 +46,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No rows to import" }, { status: 400 });
   }
 
+  // Extract role info once so inner functions can use it without narrowing issues
+  const writerRole = writer.ok ? writer.role : null;
+  const writerDeptId = writer.ok && writer.role === "head" ? (writer as { ok: true; role: "head"; deptId: mongoose.Types.ObjectId }).deptId : null;
+
   // Active semester for auto-enrolment
   const activeSemester = await Semester.findOne({ isActive: true }).lean();
 
@@ -58,9 +62,9 @@ export async function POST(req: NextRequest) {
     schoolId: mongoose.Types.ObjectId | null;
   } | null> {
     // Head: always their own dept
-    if (writer.role === "head") {
-      const schoolId = await getDepartmentSchool(writer.deptId);
-      return { deptId: writer.deptId, schoolId };
+    if (writerRole === "head" && writerDeptId) {
+      const schoolId = await getDepartmentSchool(writerDeptId);
+      return { deptId: writerDeptId, schoolId };
     }
 
     // Admin: prefer explicit departmentId in body, then per-row departmentId, then name lookup
