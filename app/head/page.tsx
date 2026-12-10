@@ -41,7 +41,7 @@ export default async function HeadDashboard() {
             {data.schoolName && ` · ${data.schoolName}`}
           </p>
         </div>
-        <HelpButton />
+        <HelpButton role="head" />
       </div>
 
       {/* Stat cards */}

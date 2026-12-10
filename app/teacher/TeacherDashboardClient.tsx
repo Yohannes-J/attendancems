@@ -83,7 +83,7 @@ export default function TeacherDashboardClient({ userName }: { userName: string 
           <h1 className="text-2xl font-bold text-gray-900">My Dashboard</h1>
           <p className="text-gray-500 text-sm mt-1">Welcome back, {userName}</p>
         </div>
-        <HelpButton />
+        <HelpButton role="teacher" />
       </div>
 
       {/* ── Attendance Statistics ── */}
